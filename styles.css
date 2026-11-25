@@ -682,3 +682,8 @@ dialog.action-sheet-open button {
   position: static;
   accent-color: var(--accent);
 }
+
+.tariff-details { margin: 16px 0; border-top: 1px solid var(--border, #e5e7eb); padding-top: 14px; }
+.tariff-details > summary { color: var(--blue, #007aff); font-size: .95rem; cursor: pointer; padding: 6px 0; }
+.tariff-details[open] > summary { margin-bottom: 14px; }
+.tariff-error { color: #b42318; }

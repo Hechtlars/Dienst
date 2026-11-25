@@ -82,5 +82,59 @@ openNewDuty();document.getElementById('dutyDate').value='2026-10-13';document.ge
  return result;
 })()`,context);
 checks.push(...uiChecks);
+const tariffChecks=vm.runInContext(`(function(){
+ const result=[];function check(name,condition){if(!condition)throw Error(name);result.push(name);}
+ const original=JSON.stringify(state);
+ const defaults=normalizeSettings({showPay:true,employmentFraction:1});
+ const historic=JSON.stringify(defaults.rateHistory);
+ const storedDuties=JSON.stringify(state.duties);
+ function form(group='II',stage=1,date='2026-11-25'){
+   state.settings=normalizeSettings(JSON.parse(JSON.stringify(defaults)));openMenu();
+   document.getElementById('tariffGroup').value=group;
+   document.getElementById('tariffStage').value=String(stage);
+   document.getElementById('rateValidFrom').value=date;
+   document.getElementById('employmentFraction').value='100';
+   document.getElementById('holidayTimeOff').value='yes';
+   document.getElementById('showPayToggle').checked=true;
+   document.getElementById('tariffDetails').open=false;
+ }
+ for(const [group,count] of [['I',6],['II',6],['III',3]])for(let stage=1;stage<=count;stage++){
+   form(group,stage);document.getElementById('tariffStage').onchange();
+   const ref=referenceRates('2026-11-25',group,stage);
+   check('Gruppe '+group+' Stufe '+stage+' lädt passende Werte',
+     ['workHourlyRate','allowanceHourlyRate','supplementBaseRate'].every(k=>Number(document.getElementById(k).value)===cents(ref[k])));
+   document.getElementById('savePaySettings').onclick();
+   const saved=ratesForDuty({date:'2026-11-25'});
+   check('Gruppe '+group+' Stufe '+stage+' speichert und übersteht Neustart',
+     saved.tariffGroup===group&&saved.tariffStage===stage&&loadState().settings.tariffGroup===group&&loadState().settings.tariffStage===stage);
+   check('Gruppe '+group+' Stufe '+stage+' erhält Historie und Einsätze',
+     JSON.stringify(state.settings.rateHistory.filter(r=>r.validFrom<'2026-11-25'))===historic&&JSON.stringify(state.duties)===storedDuties);
+ }
+ form('II',6);document.getElementById('tariffGroup').value='III';document.getElementById('tariffGroup').onchange();
+ check('Gruppenwechsel normalisiert ungültige Stufe und aktualisiert Betrag',document.getElementById('tariffStage').value==='1'&&Number(document.getElementById('workHourlyRate').value)===cents(referenceRates('2026-11-25','III',1).workHourlyRate));
+ for(const stage of [1,2]){
+   form('IV',stage);document.getElementById('tariffStage').onchange();
+   check('Unvollständige Gruppe IV/'+stage+' übernimmt keine alten Einsatzwerte',document.getElementById('workHourlyRate').value===''&&document.getElementById('supplementBaseRate').value===''&&document.getElementById('tariffDetails').open);
+   const before=JSON.stringify(state.settings);document.getElementById('savePaySettings').onclick();
+   check('Unvollständige Gruppe IV/'+stage+' wird nicht als Nulltarif gespeichert',JSON.stringify(state.settings)===before);
+ }
+ form('II',2,'2027-01-01');document.getElementById('rateValidFrom').onchange();
+ check('Nicht verifizierter Zeitraum leert alte Werte und Bestätigung',document.getElementById('workHourlyRate').value===''&&!document.getElementById('ratesConfirmed').checked);
+ form('II',2,'2026-03-01');document.getElementById('tariffStage').onchange();document.getElementById('savePaySettings').onclick();
+ check('Rückwirkender Gruppenwechsel gilt ab gewähltem Datum',ratesForDuty({date:'2026-03-01'}).tariffStage===2&&ratesForDuty({date:'2026-02-28'}).tariffStage===1);
+ const once=JSON.stringify(state.settings);state.settings=normalizeSettings(state.settings);
+ check('Normalisierung der geänderten Tarifhistorie ist idempotent',JSON.stringify(state.settings)===once);
+ form();document.getElementById('tariffStage').onchange();
+ check('Gespeicherte persönliche Werte werden unverändert geladen',document.getElementById('workHourlyRate').value==='50.96'&&document.getElementById('ratesConfirmed').checked);
+ document.getElementById('workHourlyRate').value='60.12';document.getElementById('workHourlyRate').oninput();
+ check('Manuelle Änderung entfernt alte Tarifbestätigung',!document.getElementById('ratesConfirmed').checked);
+ document.getElementById('savePaySettings').onclick();
+ check('Manuelle Werte bleiben unterstützt',ratesForDuty({date:'2026-11-25'}).workHourlyRate===60.12&&!ratesForDuty({date:'2026-11-25'}).ratesConfirmed);
+ form();check('Tarifwerte standardmäßig eingeklappt und alte feste Gruppenbehauptung entfernt',modalContent.innerHTML.includes('<details id="tariffDetails" class="tariff-details">')&&!modalContent.innerHTML.includes('Bestätigter Ausgangswert'));
+ const restored=JSON.parse(original);state.settings=restored.settings;state.duties=restored.duties;
+ return result;
+})()`,context);
+checks.push(...tariffChecks);
 fs.writeFileSync(path.join(__dirname,'core-results.json'),JSON.stringify({host:'Node production-script VM, Europe/Berlin',passed:checks.length,failed:0,checks},null,2));
 console.log(checks.length+' calculation / tariff / migration checks passed');
+

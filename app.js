@@ -4,7 +4,7 @@ const STORAGE_KEY = 'dienst-webapp-v1';
 const BACKUP_DATE_KEY = 'dienst-last-backup';
 const BACKUP_REMINDER_DAYS = 30;
 const BACKUP_DISMISSED_KEY = 'dienst-backup-reminder-dismissed';
-const APP_VERSION = '7.54';
+const APP_VERSION = '7.55';
 const TARIFF_GROUPS = Object.freeze({
   I: { label: 'Ärztin/Arzt (Assistenzarzt)', stages: 6 },
   II: { label: 'Fachärztin/Facharzt', stages: 6 },
@@ -1321,6 +1321,9 @@ function privacyNote() {
 
 function openMenu() {
   const settings = state.settings || normalizeSettings();
+  const today = localDateKey(new Date());
+  const activeRate = ratesForDuty({date:today});
+  const profile = activeRate.missing ? settings : {...settings,...activeRate};
   modalContent.innerHTML = `<div class="modal-body">
     <div class="modal-title">Mehr</div>
     <div class="modal-section-title">Einstellungen</div>
@@ -1350,20 +1353,24 @@ function openMenu() {
       <button type="button" class="primary settings-save" id="saveDutyTimeSettings">Dienstzeiten speichern</button>
     </div>
     <div id="paySettings" class="pay-settings" ${settings.showPay ? '' : 'hidden'}>
-      <div class="small-note"><strong>Bestätigter Ausgangswert: Facharzt, Gruppe II, Stufe 1.</strong> Feiertagsarbeit mit Freizeitausgleich: 35 %. Die bestehenden Tarifzeiträume und Stundenwerte bleiben erhalten. Die Referenzwerte gelten für NRW und 40 Stunden; unvollständige Tarifkombinationen werden nicht als gesicherter Anspruch berechnet.</div>
-      <label class="field"><span>Tarifgruppe</span><select id="tariffGroup">${tariffGroupOptions(settings.tariffGroup)}</select></label>
-      <label class="field"><span>Stufe</span><select id="tariffStage">${tariffStageOptions(settings.tariffGroup, settings.tariffStage)}</select></label>
+      <label class="field"><span>Entgeltgruppe</span><select id="tariffGroup">${tariffGroupOptions(profile.tariffGroup)}</select></label>
+      <label class="field"><span>Stufe</span><select id="tariffStage">${tariffStageOptions(profile.tariffGroup, profile.tariffStage)}</select></label>
+      <label class="field"><span>Änderung gültig ab</span><input id="rateValidFrom" type="date" value="${today}"></label>
+      <label class="field"><span>Feiertagsarbeit</span><select id="holidayTimeOff"><option value="unknown" ${profile.holidayTimeOff==='unknown'?'selected':''}>Freizeitausgleich ungeklärt</option><option value="yes" ${profile.holidayTimeOff==='yes'?'selected':''}>Mit Freizeitausgleich (35 %)</option><option value="no" ${profile.holidayTimeOff==='no'?'selected':''}>Ohne Freizeitausgleich (135 %)</option></select></label>
+      <p id="tariffStatus" class="small-note" role="status" aria-live="polite">Gruppe ${normalizeTariffGroup(profile.tariffGroup)} · Stufe ${normalizeTariffStage(profile.tariffGroup,profile.tariffStage)}. Änderungen gelten erst ab dem gewählten Datum.</p>
+      <details id="tariffDetails" class="tariff-details">
+      <summary>Tarifwerte und Verlauf anzeigen</summary>
+      <div class="small-note">Referenzwerte: NRW, 40-Stunden-Woche. Vorschläge sind keine persönliche Tarifbestätigung. Frühere Dienste behalten ihre gespeicherten Tarifzeiträume.</div>
       <label class="field"><span>Beschäftigungsumfang (%) · für RB-Staffelung</span><input type="number" id="employmentFraction" min="1" max="100" step="1" value="${settings.employmentFraction?settings.employmentFraction*100:''}" placeholder="Noch ungeklärt"></label>
       <button type="button" class="secondary-button" id="fillReference">NRW-Tarifwerte für Gültig-ab-Datum vorschlagen</button>
-      <label class="settings-toggle-row"><span>Stundenwerte und Tarifgruppe für diesen Zeitraum geprüft</span><input type="checkbox" id="ratesConfirmed"></label>
-      <label class="field"><span>Einsatzstundenwert Rufbereitschaft · einschließlich Überstundenzuschlag</span><div class="money-input"><input id="workHourlyRate" type="number" inputmode="decimal" min="0" step="0.01" value="${settings.workHourlyRate.toFixed(2)}"><span>€ / Std.</span></div></label>
-      <label class="field"><span>Stundenwert für Rufbereitschaftspauschale</span><div class="money-input"><input id="allowanceHourlyRate" type="number" inputmode="decimal" min="0" step="0.01" value="${settings.allowanceHourlyRate.toFixed(2)}"><span>€ / Std.</span></div></label>
-      <label class="field"><span>Zeitzuschlags-Bemessungsgrundlage (AVR § 7 Abs. 1, Tabellenentgelt Stufe 3 / Monatsdivisor)</span><div class="money-input"><input id="supplementBaseRate" type="number" inputmode="decimal" min="0" step="0.01" placeholder="Noch nicht hinterlegt" value="${settings.supplementBaseRate ?? ''}"><span>€ / Std.</span></div></label>
-      <label class="field"><span>Feiertagsarbeit</span><select id="holidayTimeOff"><option value="unknown" ${settings.holidayTimeOff==='unknown'?'selected':''}>Freizeitausgleich ungeklärt</option><option value="yes" ${settings.holidayTimeOff==='yes'?'selected':''}>Mit Freizeitausgleich (35 %)</option><option value="no" ${settings.holidayTimeOff==='no'?'selected':''}>Ohne Freizeitausgleich (135 %)</option></select></label>
-      <label class="field"><span>Gültig ab</span><input id="rateValidFrom" type="date" value="${localDateKey(new Date())}"></label>
+      <label class="settings-toggle-row"><span>Stundenwerte und Tarifgruppe für diesen Zeitraum geprüft</span><input type="checkbox" id="ratesConfirmed" ${profile.ratesConfirmed?'checked':''}></label>
+      <label class="field"><span>Einsatzstundenwert Rufbereitschaft · einschließlich Überstundenzuschlag</span><div class="money-input"><input id="workHourlyRate" type="number" inputmode="decimal" min="0.01" step="0.01" value="${profile.workHourlyRate.toFixed(2)}"><span>€ / Std.</span></div></label>
+      <label class="field"><span>Stundenwert für Rufbereitschaftspauschale</span><div class="money-input"><input id="allowanceHourlyRate" type="number" inputmode="decimal" min="0.01" step="0.01" value="${profile.allowanceHourlyRate.toFixed(2)}"><span>€ / Std.</span></div></label>
+      <label class="field"><span>Zeitzuschlags-Bemessungsgrundlage (AVR § 7 Abs. 1, Tabellenentgelt Stufe 3 / Monatsdivisor)</span><div class="money-input"><input id="supplementBaseRate" type="number" inputmode="decimal" min="0" step="0.01" placeholder="Noch nicht hinterlegt" value="${profile.supplementBaseRate ?? ''}"><span>€ / Std.</span></div></label>
       <div class="small-note">Neue Löhne gelten erst ab diesem Datum. Frühere Dienste werden weiterhin mit dem damals gültigen Satz berechnet. Speichere bei einer Lohnerhöhung einfach den neuen Satz mit dem passenden Datum.</div>
       ${settings.rateHistory.length > 1 ? `<div class="rate-history"><strong>Gespeicherte Lohnzeiträume</strong>${settings.rateHistory.filter(r => r.validFrom !== '1900-01-01').slice().reverse().map(r => `<div class="rate-history-row"><span>ab ${fmtShortDate(parseLocalDate(r.validFrom))} · Gruppe ${normalizeTariffGroup(r.tariffGroup)} / Stufe ${normalizeTariffStage(r.tariffGroup, r.tariffStage)}</span><span>${fmtMoney(r.workHourlyRate)} / ${fmtMoney(r.allowanceHourlyRate)}</span></div>`).join('')}</div>` : ''}
       <div class="small-note">Pauschale: Montag–Freitag 200 %, Samstag/Sonntag/NRW-Feiertag 400 % nach Starttag. Unter 12 Std.: je angefangener Stunde 12,5 %. Die Einsatzstunden werden wie bisher je Dienstart auf volle Stunden aufgerundet und anschließend addiert.</div>
+      </details>
       <button type="button" class="primary settings-save" id="savePaySettings">Einstellungen speichern</button>
     </div>
     <div class="modal-section-title">Lokale Daten</div>
@@ -1386,7 +1393,44 @@ function openMenu() {
   const paySettings = document.getElementById('paySettings');
   const tariffGroupSelect = document.getElementById('tariffGroup');
   const tariffStageSelect = document.getElementById('tariffStage');
-  tariffGroupSelect.onchange = () => { tariffStageSelect.innerHTML = tariffStageOptions(tariffGroupSelect.value, 1); };
+  const status = document.getElementById('tariffStatus');
+  const details = document.getElementById('tariffDetails');
+  const rateKeys = ['workHourlyRate','allowanceHourlyRate','supplementBaseRate'];
+  const validFromInput = document.getElementById('rateValidFrom');
+  const confirmedInput = document.getElementById('ratesConfirmed');
+  let rateSource = profile.source || 'Gespeicherte persönliche Tarifwerte';
+  const showRateStatus = (message, error=false) => {
+    status.textContent=message;
+    status.classList.toggle('tariff-error',error);
+  };
+  const updateTariffRates = (useSaved=true) => {
+    const date=validFromInput.value, group=tariffGroupSelect.value, stage=Number(tariffStageSelect.value);
+    const saved=ratesForDuty({date});
+    const matching=useSaved&&!saved.missing&&saved.tariffGroup===group&&Number(saved.tariffStage)===stage;
+    const reference=matching?saved:referenceRates(date,group,stage);
+    rateSource=matching?(saved.source||'Gespeicherte persönliche Tarifwerte'):'NRW-Tarifreferenz · persönliche Zuordnung prüfen';
+    for(const key of rateKeys) document.getElementById(key).value=Number.isFinite(reference?.[key])?cents(reference[key]).toFixed(2):'';
+    confirmedInput.checked=matching&&Boolean(saved.ratesConfirmed);
+    if(matching) document.getElementById('holidayTimeOff').value=saved.holidayTimeOff||'unknown';
+    const complete=reference&&rateKeys.every(key=>Number.isFinite(reference[key])&&reference[key]>0);
+    if(!complete) {
+      details.open=true;
+      showRateStatus(reference?.incompleteReason||'Für diese Gruppe, Stufe und dieses Datum fehlen verifizierte Referenzwerte. Bitte passende Werte unter „Tarifwerte und Verlauf“ eintragen. Alte Werte wurden nicht übernommen.',true);
+    } else showRateStatus(matching?'Gespeicherte Tarifwerte für diesen Zeitraum geladen.':'Passende NRW-Tarifwerte vorgeschlagen. Bei Bedarf unter „Tarifwerte und Verlauf“ prüfen.');
+  };
+  tariffGroupSelect.onchange = () => {
+    const stage=normalizeTariffStage(tariffGroupSelect.value,tariffStageSelect.value);
+    tariffStageSelect.innerHTML=tariffStageOptions(tariffGroupSelect.value,stage);
+    tariffStageSelect.value=String(stage);
+    updateTariffRates();
+  };
+  tariffStageSelect.onchange=()=>updateTariffRates();
+  validFromInput.onchange=()=>updateTariffRates();
+  for(const key of rateKeys) document.getElementById(key).oninput=()=>{
+    rateSource='Manuell hinterlegte Tarifwerte';
+    confirmedInput.checked=false;
+    showRateStatus('Manuell geänderte Tarifwerte. Bitte vor dem Speichern prüfen.');
+  };
   const timelineToggle = document.getElementById('showTimelineToggle');
   timelineToggle.onchange = () => {
     state.settings.showTimeline = timelineToggle.checked;
@@ -1427,21 +1471,18 @@ function openMenu() {
     render();
   };
   document.getElementById('fillReference').onclick=()=>{
-    const r=referenceRates(document.getElementById('rateValidFrom').value,tariffGroupSelect.value,tariffStageSelect.value);
-    if(!r){alert('Für diese Tarifgruppe, Stufe und diesen Zeitraum liegt kein vollständig verifizierter Referenzwert vor. Stundenwerte bitte anhand der Abrechnung hinterlegen.');return;}
-    for(const key of ['workHourlyRate','allowanceHourlyRate','supplementBaseRate']) if(Number.isFinite(r[key])) document.getElementById(key).value=r[key].toFixed(2);
-    document.getElementById('ratesConfirmed').checked=false;
-    if(r.incompleteReason) alert(r.incompleteReason);
+    updateTariffRates(false);
   };
   document.getElementById('savePaySettings').onclick = () => {
     const workRate = Number(document.getElementById('workHourlyRate').value.replace?.(',', '.') ?? document.getElementById('workHourlyRate').value);
     const allowanceRate = Number(document.getElementById('allowanceHourlyRate').value.replace?.(',', '.') ?? document.getElementById('allowanceHourlyRate').value);
-    if (!Number.isFinite(workRate) || workRate < 0 || !Number.isFinite(allowanceRate) || allowanceRate < 0) {
-      alert('Bitte gültige Stundenlöhne eingeben.');
+    if (!Number.isFinite(workRate) || workRate <= 0 || !Number.isFinite(allowanceRate) || allowanceRate <= 0) {
+      details.open=true;
+      showRateStatus('Übernehmen nicht möglich: Bitte passende Einsatz- und Pauschalenwerte größer als null eintragen.',true);
       return;
     }
     const validFrom = document.getElementById('rateValidFrom').value;
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(validFrom)) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(validFrom) || localDateKey(parseLocalDate(validFrom))!==validFrom) {
       alert('Bitte ein gültiges Datum für „Gültig ab“ auswählen.');
       return;
     }
@@ -1459,7 +1500,7 @@ function openMenu() {
     if(fraction!==null&&(!Number.isFinite(fraction)||fraction<=0||fraction>1)){alert('Beschäftigungsumfang von 1 bis 100 % eingeben.');return;}
     const ratesConfirmed=document.getElementById('ratesConfirmed').checked;
         if(existingIndex>=0&&!confirm('Dieser Gültig-ab-Zeitraum existiert bereits. Seine Stundenwerte ersetzen? Andere Zeiträume bleiben erhalten.'))return;
-    const newRate = { ...(existingIndex>=0?history[existingIndex]:{}), tariffGroup, tariffStage, employmentFraction:fraction,ratesConfirmed,validFrom, workHourlyRate: workRate, allowanceHourlyRate: allowanceRate, supplementBaseRate, holidayTimeOff: document.getElementById('holidayTimeOff').value };
+    const newRate = { ...(existingIndex>=0?history[existingIndex]:{}), source:rateSource, tariffGroup, tariffStage, employmentFraction:fraction,ratesConfirmed,validFrom, workHourlyRate: workRate, allowanceHourlyRate: allowanceRate, supplementBaseRate, holidayTimeOff: document.getElementById('holidayTimeOff').value };
     if (existingIndex >= 0) history[existingIndex] = newRate; else history.push(newRate);
     history.sort((a, b) => a.validFrom.localeCompare(b.validFrom));
     state.settings = normalizeSettings({ ...state.settings, showPay: toggle.checked,tariffGroup,tariffStage,employmentFraction:fraction, rateHistory: history, supplementBaseRate, holidayTimeOff: document.getElementById('holidayTimeOff').value });
@@ -1988,4 +2029,5 @@ document.addEventListener('click', e => {
     if (wrap) wrap.hidden = true;
   }
 });
+
 

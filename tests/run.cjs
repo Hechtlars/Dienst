@@ -84,6 +84,9 @@ async function run(name,fn){try{await fn();results.push({name,status:'PASS'});}c
   });
   await run(label+' UI Tarifparameter speichern',async()=>{
    await page.click('#menuButton');
+   assert.equal(await page.locator('#tariffDetails').getAttribute('open'),null);
+   assert.equal(await page.locator('#workHourlyRate').isVisible(),false);
+   await page.locator('#tariffDetails summary').click();
    const checkboxLayout=await page.locator('#ratesConfirmed').evaluate(el=>{const box=el.getBoundingClientRect(),label=el.parentElement.getBoundingClientRect(),text=el.previousElementSibling.getBoundingClientRect();return {width:box.width,left:box.left,textRight:text.right,labelRight:label.right};});
    assert.ok(checkboxLayout.width<=26&&checkboxLayout.left>=checkboxLayout.textRight&&checkboxLayout.left+checkboxLayout.width<=checkboxLayout.labelRight,'Tarifbestätigung: Checkbox und Text dürfen sich nicht überlagern');
    await page.selectOption('#tariffGroup','II');await page.fill('#rateValidFrom','2026-03-01');await page.click('#fillReference');
@@ -91,7 +94,7 @@ async function run(name,fn){try{await fn();results.push({name,status:'PASS'});}c
    await page.click('#menuButton');assert.match(await page.textContent('#modalContent'),/Vergütung anzeigen/);assert.equal(await page.isChecked('#showPayToggle'),true);
    await page.locator('label:has(#showPayToggle)').click();assert.equal(await page.evaluate(()=>state.settings.showPay),false);assert.equal(await page.locator('.pay-detail-card').count(),0);
    await page.locator('label:has(#showPayToggle)').click();assert.equal(await page.evaluate(()=>state.settings.showPay),true);
-   await page.selectOption('#tariffGroup','III');assert.equal(await page.locator('#tariffStage option').count(),3);await page.selectOption('#tariffStage','2');await page.click('#fillReference');assert.equal(await page.inputValue('#workHourlyRate'),'66.91');assert.equal(await page.inputValue('#allowanceHourlyRate'),'57.59');
+   await page.selectOption('#tariffGroup','III');assert.equal(await page.locator('#tariffStage option').count(),3);await page.selectOption('#tariffStage','2');assert.equal(await page.inputValue('#workHourlyRate'),'66.91');assert.equal(await page.inputValue('#allowanceHourlyRate'),'57.59');
    await page.locator('#modalContent .modal-body > .secondary-button').last().click();
    await page.click('[data-view="monat"]');
    assert.match(await page.textContent('#mainContent'),/Erkläre mir die Berechnung/);
@@ -185,3 +188,4 @@ async function run(name,fn){try{await fn();results.push({name,status:'PASS'});}c
  }
  fs.writeFileSync(path.join(__dirname,'results.json'),JSON.stringify(results,null,2));console.log(JSON.stringify({passed:results.filter(r=>r.status==='PASS').length,failed:results.filter(r=>r.status==='FAIL').length}));
 })().catch(e=>{fs.writeFileSync(path.join(__dirname,'results.json'),JSON.stringify(results,null,2));console.error(e);process.exit(1);});
+
