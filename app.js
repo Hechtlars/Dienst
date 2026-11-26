@@ -4,7 +4,7 @@ const STORAGE_KEY = 'dienst-webapp-v1';
 const BACKUP_DATE_KEY = 'dienst-last-backup';
 const BACKUP_REMINDER_DAYS = 30;
 const BACKUP_DISMISSED_KEY = 'dienst-backup-reminder-dismissed';
-const APP_VERSION = '7.55';
+const APP_VERSION = '7.56';
 const TARIFF_GROUPS = Object.freeze({
   I: { label: 'Ärztin/Arzt (Assistenzarzt)', stages: 6 },
   II: { label: 'Fachärztin/Facharzt', stages: 6 },
@@ -488,6 +488,39 @@ function payrollRows(monthDutiesList) {
 }
 function payrollMonthKey(month) { return `${month.getFullYear()}-${pad(month.getMonth()+1)}`; }
 function payrollDefaultPaymentMonth(month) { return payrollMonthKey(new Date(month.getFullYear(),month.getMonth()+1,1)); }
+function paymentMonthFor(key, payroll) {
+  const saved=payroll?.[key]?.paymentMonth;
+  return /^\d{4}-(0[1-9]|1[0-2])$/.test(saved||'') ? saved : payrollDefaultPaymentMonth(parseLocalDate(key+'-01'));
+}
+function forecastNumber(value, positive=false) {
+  if(value==null||String(value).trim()==='') return null;
+  const amount=Number(value);
+  return Number.isFinite(amount)&&(!positive||amount>0)?cents(amount):null;
+}
+function grossForecast(paymentMonth, duties=state.duties, settings=state.settings) {
+  const input=settings.grossForecast?.[paymentMonth]||{};
+  const payDate=parseLocalDate(paymentMonth+'-01');
+  const date=localDateKey(new Date(payDate.getFullYear(),payDate.getMonth()+1,0));
+  const rate=(settings.rateHistory||[]).filter(r=>r.validFrom<=date).slice().sort((a,b)=>b.validFrom.localeCompare(a.validFrom))[0];
+  const period=TARIFF_REFERENCE.filter(p=>p.validFrom<=date).at(-1);
+  const reference=rate&&date<='2026-12-31'?period?.monthly?.[rate.tariffGroup]?.[rate.tariffStage]:null;
+  const manual=forecastNumber(input.base,true);
+  const stored=forecastNumber(rate?.monthlyBaseSalary,true);
+  const base=manual??stored??reference??null;
+  const other=forecastNumber(input.other)??0;
+  const rb=monthPayDetails(duties.filter(d=>paymentMonthFor(d.date.slice(0,7),settings.payroll)===paymentMonth));
+  return {base, other, rb:rb.total, total:base===null?null:cents(base+rb.total+other),
+    baseSource:manual!==null?'Monatswert':stored!==null?'hinterlegter Wert':reference?'NRW-Tabellenwert (Vollzeit)':'nicht hinterlegt'};
+}
+function grossForecastHtml(month) {
+  const key=paymentMonthFor(payrollMonthKey(month),state.settings.payroll);
+  const forecast=grossForecast(key);
+  return `<details class="tariff-details"><summary>Bruttoprognose · ${fmtMonth(parseLocalDate(key+'-01'))} · ${forecast.total===null?'Grundgehalt fehlt':fmtMoney(forecast.total)}</summary>
+    <div class="small-note">Grundgehalt: ${forecast.base===null?'nicht hinterlegt':fmtMoney(forecast.base)} (${forecast.baseSource})</div>
+    <div class="small-note">Rufbereitschaft für diesen Abrechnungsmonat: ${fmtMoney(forecast.rb)}</div>
+    <div class="small-note">Weitere bestätigte Bruttobeträge / Korrekturen: ${fmtMoney(forecast.other)}</div>
+    <div class="small-note">Nur erfasste Positionen; kein Nettobetrag. Monatswerte unter „Gehaltsabrechnung prüfen“ ergänzen.</div></details>`;
+}
 function openPayrollComparison() {
   const key = payrollMonthKey(selectedMonth), saved = state.settings.payroll[key] || {};
   const details = monthPayDetails(monthDuties());
@@ -496,11 +529,24 @@ function openPayrollComparison() {
   modalContent.innerHTML = `<div class="modal-body"><div class="modal-title">Gehaltsabrechnung prüfen</div>
     <div class="small-note">Leistungsmonat: ${fmtMonth(selectedMonth)}. Tatsächlich ausgezahlte Werte manuell eintragen. Ungeklärte Zuschläge bleiben vorläufig.</div>
     <div class="small-note"><strong>${details.incomplete ? 'Vorläufiger Vergleich – keine vollständige Anspruchsbestätigung' : 'Vergleich der erfassten RB-Bruttopositionen'}</strong>${details.incomplete ? ': '+escapeHtml(details.incompleteReasons.join('; ')) : ''}</div><label class="field"><span>Abrechnungsmonat</span><input id="payrollPaymentMonth" type="month" value="${escapeHtml(saved.paymentMonth || payrollDefaultPaymentMonth(selectedMonth))}"></label>
+    <details class="tariff-details"><summary>Bruttoprognose: Monatswerte ergänzen</summary>
+    <label class="field"><span>Grundgehalt brutto für diesen Abrechnungsmonat (optional)</span><input id="forecastBase" type="number" min="0.01" step="0.01" inputmode="decimal"></label>
+    <label class="field"><span>Weitere bestätigte Bruttobeträge / Korrekturen (optional)</span><input id="forecastOther" type="number" step="0.01" inputmode="decimal"></label>
+    <div class="small-note">Zum Beispiel sonstige Zuschläge, Urlaubsaufschlag oder Nachzahlungen. Nur Beträge eintragen, die nicht schon im Grundgehalt oder in den berechneten RB-Beträgen stecken.</div></details>
     <div style="overflow-x:auto"><table style="width:100%;font-size:12px;border-collapse:collapse"><thead><tr><th>Position</th><th>App</th><th>Abrechnung</th><th>Differenz</th></tr></thead><tbody>
     ${rows.map(([id,label,expected,unit])=>`<tr><td>${label}</td><td>${unit==='€'?euros(expected):expected} ${unit}</td><td><input style="width:90px" type="number" inputmode="decimal" step="${unit==='€'?'0.01':'1'}" data-payroll="${id}" value="${escapeHtml(saved.values?.[id]??'')}" placeholder="–"></td><td data-difference="${id}">?</td></tr>`).join('')}
     </tbody></table></div><div class="small-note">Differenz = Gehaltsabrechnung minus App. Die App zeigt nur die derzeit berechenbaren Ansprüche; bei fehlenden Tarifgrundlagen ist das Ergebnis vorläufig.</div>
     <label class="settings-toggle-row"><span>Alle Rufbereitschaften dieses Leistungsmonats erfasst (für Staffelung)</span><input type="checkbox" id="payrollComplete" ${saved.complete?'checked':''}></label><div class="small-note">Brutto mit Brutto vergleichen. Fehlende Istwerte bleiben ungeprüft. Abweichende Lohnarten oder Nachzahlungen separat zuordnen.</div><div class="modal-actions"><button type="button" class="primary" id="savePayroll">Speichern</button><button type="button" class="secondary-button" id="closePayroll">Schließen</button></div></div>`;
   modal.showModal();
+  const paymentInput=document.getElementById('payrollPaymentMonth');
+  const baseInput=document.getElementById('forecastBase'), otherInput=document.getElementById('forecastOther');
+  const loadForecastInputs=()=>{
+    const current=state.settings.grossForecast?.[paymentInput.value]||{};
+    baseInput.value=forecastNumber(current.base,true)??'';
+    otherInput.value=forecastNumber(current.other)??'';
+  };
+  paymentInput.onchange=loadForecastInputs;
+  loadForecastInputs();
   const refresh = () => rows.forEach(([id,,expected,unit])=>{
     const el = modalContent.querySelector(`[data-payroll="${id}"]`), cell=modalContent.querySelector(`[data-difference="${id}"]`);
     if (!el.value.trim()) {cell.textContent='?';return;}
@@ -512,6 +558,12 @@ function openPayrollComparison() {
   modalContent.querySelectorAll('[data-payroll]').forEach(el=>el.addEventListener('input',refresh));refresh();
   document.getElementById('savePayroll').onclick=()=>{
     const values={};modalContent.querySelectorAll('[data-payroll]').forEach(el=>{if(el.value.trim()!==''&&Number.isFinite(Number(el.value)))values[el.dataset.payroll]=Number(el.value);});
+    const paymentMonth=paymentInput.value||payrollDefaultPaymentMonth(selectedMonth);
+    const base=forecastNumber(baseInput.value,true), other=forecastNumber(otherInput.value);
+    if(baseInput.validity?.badInput||otherInput.validity?.badInput||(baseInput.value!==''&&base===null)||(otherInput.value!==''&&other===null)){
+      alert('Bitte gültige Bruttobeträge eingeben.');return;
+    }
+    state.settings.grossForecast={...state.settings.grossForecast,[paymentMonth]:{base,other}};
     state.settings.payroll[key]={...saved,complete:document.getElementById('payrollComplete').checked,paymentMonth:document.getElementById('payrollPaymentMonth').value||payrollDefaultPaymentMonth(selectedMonth),values};
     saveState();modal.close();render();
   };
@@ -689,7 +741,7 @@ function renderMonth() {
         <div class="month-stat-breakdown"><span>Telefonisch <strong>${totals.phoneHours} Std.</strong></span><span>Im Haus <strong>${totals.houseHours} Std.</strong></span></div>
       </div>
     </section>
-    ${state.settings.showPay ? `<section class="pay-month-card"><div><div class="pay-kicker">Vergütung ${fmtMonth(selectedMonth)}</div><div class="pay-subtitle">Summe aller erfassten Dienste</div></div><div class="pay-month-value">${fmtMoney(monthPay(duties))}</div><div class="small-note">${(() => { const m=monthPayDetails(duties);return `${duties.length} Rufbereitschaften · ${m.actual.toFixed(0)} tatsächliche Minuten · ${m.hours} vergütete Stunden · Einsatzvergütung ${fmtMoney(m.hoursPay)} · Pauschalen ${fmtMoney(m.allowance)} · Nacht ${fmtMoney(m.supplements.night)} · Staffel ${fmtMoney(m.tierPay)} · RB 00–06 ${fmtMoney(m.specialRB)} · Samstag ${fmtMoney(m.supplements.saturday)} · Sonntag ${fmtMoney(m.supplements.sunday)} · Feiertag ${fmtMoney(m.supplements.holiday)} · 24./31.12. ${fmtMoney(m.supplements.specialDecember)}`; })()}</div>${monthPayDetails(duties).incomplete ? `<div class="small-note">Vorläufiger Vergleichswert: ${escapeHtml(monthPayDetails(duties).incompleteReasons.join('; '))}.</div>` : ''}${state.settings.showPay ? calculationHelpCard(selectedMonth) : ''}</section>` : ''}
+    ${state.settings.showPay ? `<section class="pay-month-card"><div><div class="pay-kicker">Vergütung ${fmtMonth(selectedMonth)}</div><div class="pay-subtitle">Summe aller erfassten Dienste</div></div><div class="pay-month-value">${fmtMoney(monthPay(duties))}</div><div class="small-note">${(() => { const m=monthPayDetails(duties);return `${duties.length} Rufbereitschaften · ${m.actual.toFixed(0)} tatsächliche Minuten · ${m.hours} vergütete Stunden · Einsatzvergütung ${fmtMoney(m.hoursPay)} · Pauschalen ${fmtMoney(m.allowance)} · Nacht ${fmtMoney(m.supplements.night)} · Staffel ${fmtMoney(m.tierPay)} · RB 00–06 ${fmtMoney(m.specialRB)} · Samstag ${fmtMoney(m.supplements.saturday)} · Sonntag ${fmtMoney(m.supplements.sunday)} · Feiertag ${fmtMoney(m.supplements.holiday)} · 24./31.12. ${fmtMoney(m.supplements.specialDecember)}`; })()}</div>${monthPayDetails(duties).incomplete ? `<div class="small-note">Vorläufiger Vergleichswert: ${escapeHtml(monthPayDetails(duties).incompleteReasons.join('; '))}.</div>` : ''}${grossForecastHtml(selectedMonth)}${calculationHelpCard(selectedMonth)}</section>` : ''}
     <div class="month-actions">
       <button class="action-button" id="exportCsv" type="button">CSV exportieren</button>
       <button class="action-button" id="printReport" type="button">PDF-Bericht</button>
@@ -1360,6 +1412,7 @@ function openMenu() {
       <p id="tariffStatus" class="small-note" role="status" aria-live="polite">Gruppe ${normalizeTariffGroup(profile.tariffGroup)} · Stufe ${normalizeTariffStage(profile.tariffGroup,profile.tariffStage)}. Änderungen gelten erst ab dem gewählten Datum.</p>
       <details id="tariffDetails" class="tariff-details">
       <summary>Tarifwerte und Verlauf anzeigen</summary>
+      <label class="field"><span>Monatliches Grundgehalt brutto (optional, persönlicher Wert)</span><input id="monthlyBaseSalary" type="number" min="0.01" step="0.01" inputmode="decimal" value="${forecastNumber(profile.monthlyBaseSalary,true)??''}"></label>
       <div class="small-note">Referenzwerte: NRW, 40-Stunden-Woche. Vorschläge sind keine persönliche Tarifbestätigung. Frühere Dienste behalten ihre gespeicherten Tarifzeiträume.</div>
       <label class="field"><span>Beschäftigungsumfang (%) · für RB-Staffelung</span><input type="number" id="employmentFraction" min="1" max="100" step="1" value="${settings.employmentFraction?settings.employmentFraction*100:''}" placeholder="Noch ungeklärt"></label>
       <button type="button" class="secondary-button" id="fillReference">NRW-Tarifwerte für Gültig-ab-Datum vorschlagen</button>
@@ -1410,6 +1463,7 @@ function openMenu() {
     const reference=matching?saved:referenceRates(date,group,stage);
     rateSource=matching?(saved.source||'Gespeicherte persönliche Tarifwerte'):'NRW-Tarifreferenz · persönliche Zuordnung prüfen';
     for(const key of rateKeys) document.getElementById(key).value=Number.isFinite(reference?.[key])?cents(reference[key]).toFixed(2):'';
+    document.getElementById('monthlyBaseSalary').value=matching?(forecastNumber(saved.monthlyBaseSalary,true)??''):'';
     confirmedInput.checked=matching&&Boolean(saved.ratesConfirmed);
     if(matching) document.getElementById('holidayTimeOff').value=saved.holidayTimeOff||'unknown';
     const complete=reference&&rateKeys.every(key=>Number.isFinite(reference[key])&&reference[key]>0);
@@ -1500,7 +1554,10 @@ function openMenu() {
     if(fraction!==null&&(!Number.isFinite(fraction)||fraction<=0||fraction>1)){alert('Beschäftigungsumfang von 1 bis 100 % eingeben.');return;}
     const ratesConfirmed=document.getElementById('ratesConfirmed').checked;
         if(existingIndex>=0&&!confirm('Dieser Gültig-ab-Zeitraum existiert bereits. Seine Stundenwerte ersetzen? Andere Zeiträume bleiben erhalten.'))return;
-    const newRate = { ...(existingIndex>=0?history[existingIndex]:{}), source:rateSource, tariffGroup, tariffStage, employmentFraction:fraction,ratesConfirmed,validFrom, workHourlyRate: workRate, allowanceHourlyRate: allowanceRate, supplementBaseRate, holidayTimeOff: document.getElementById('holidayTimeOff').value };
+    const salaryInput=document.getElementById('monthlyBaseSalary');
+    const monthlyBaseSalary=forecastNumber(salaryInput.value,true);
+    if(salaryInput.validity?.badInput||(salaryInput.value!==''&&monthlyBaseSalary===null)){details.open=true;showRateStatus('Bitte ein gültiges monatliches Grundgehalt eintragen oder das Feld leer lassen.',true);return;}
+    const newRate = { ...(existingIndex>=0?history[existingIndex]:{}), source:rateSource, monthlyBaseSalary, tariffGroup, tariffStage, employmentFraction:fraction,ratesConfirmed,validFrom, workHourlyRate: workRate, allowanceHourlyRate: allowanceRate, supplementBaseRate, holidayTimeOff: document.getElementById('holidayTimeOff').value };
     if (existingIndex >= 0) history[existingIndex] = newRate; else history.push(newRate);
     history.sort((a, b) => a.validFrom.localeCompare(b.validFrom));
     state.settings = normalizeSettings({ ...state.settings, showPay: toggle.checked,tariffGroup,tariffStage,employmentFraction:fraction, rateHistory: history, supplementBaseRate, holidayTimeOff: document.getElementById('holidayTimeOff').value });

@@ -135,6 +135,25 @@ const tariffChecks=vm.runInContext(`(function(){
  return result;
 })()`,context);
 checks.push(...tariffChecks);
+checks.push(...vm.runInContext(`(()=>{
+const checks=[]; const check=(name,ok)=>{if(!ok)throw Error(name);checks.push(name);};
+state.settings=normalizeSettings({showPay:true});state.duties=[];
+let p=grossForecast('2026-11');
+check('Bruttoprognose trennt NRW-Tabellenwert und RB',p.base===7552.19&&p.rb===0&&p.total===7552.19);
+check('Unbekannte Tarifperiode ohne Grundgehalt bleibt offen',grossForecast('2027-01').total===null);
+state.settings.rateHistory.at(-1).monthlyBaseSalary=6200;
+check('Gespeichertes Grundgehalt hat Vorrang',grossForecast('2026-11').base===6200);
+state.settings.grossForecast={'2026-11':{base:6000,other:31.11}};
+state.duties=[{id:'test',date:'2026-10-05',entries:[]}];
+p=grossForecast('2026-11');
+check('Folgemonat enthält Grundgehalt, RB und Zuschlag getrennt',p.base===6000&&p.rb===86.84&&p.other===31.11&&p.total===6117.95);
+state.settings.payroll['2026-10']={paymentMonth:'2026-12'};
+check('Manuelle Zuordnung verschiebt RB ohne Doppelzählung',grossForecast('2026-11').rb===0&&grossForecast('2026-12').rb===86.84);
+saveState();
+check('Monatswerte und Grundgehalt überstehen Sicherungsformat',loadState().settings.grossForecast['2026-11'].other===31.11&&loadState().settings.rateHistory.at(-1).monthlyBaseSalary===6200);
+return checks;
+})()`,context));
+
 fs.writeFileSync(path.join(__dirname,'core-results.json'),JSON.stringify({host:'Node production-script VM, Europe/Berlin',passed:checks.length,failed:0,checks},null,2));
 console.log(checks.length+' calculation / tariff / migration checks passed');
 
