@@ -114,17 +114,17 @@ async function run(name,fn){try{await fn();results.push({name,status:'PASS'});}c
    await page.click('[data-view="dienst"]');
   });
   await run(label+' UI Dienst und Einsatz anlegen/bearbeiten',async()=>{
-   await page.click('#newDuty');assert.equal(await page.locator('#modal').evaluate(dialog=>dialog.open),true);await page.mouse.click(4,4);assert.equal(await page.locator('#modal').evaluate(dialog=>dialog.open),false,'Tipp auf den abgedunkelten Rand bricht den Dialog ab');
-   await page.click('#newDuty');assert.equal(await page.locator('#modalContent input[type="datetime-local"]').count(),0);await page.fill('#dutyDate','2026-10-05');await page.dispatchEvent('#dutyDate','change');
+   await page.click('#newDutyOtherDate');assert.equal(await page.locator('#modal').evaluate(dialog=>dialog.open),true);await page.mouse.click(4,4);assert.equal(await page.locator('#modal').evaluate(dialog=>dialog.open),false,'Tipp auf den abgedunkelten Rand bricht den Dialog ab');
+   await page.click('#newDutyOtherDate');assert.equal(await page.locator('#modalContent input[type="datetime-local"]').count(),0);await page.fill('#dutyDate','2026-10-05');await page.dispatchEvent('#dutyDate','change');
    await page.locator('#saveDuty').scrollIntoViewIfNeeded();
    assert.ok(await page.evaluate(()=>{const b=document.getElementById('saveDuty').getBoundingClientRect(),r=document.getElementById('modalContent').getBoundingClientRect();return b.top>=r.top&&b.bottom<=r.bottom+1;}),'Speichern muss im Dialog erreichbar sein');
    await page.click('#saveDuty');
    assert.equal(await page.evaluate(()=>{const d=state.duties.find(item=>item.date==='2026-10-05');return `${fmtTime(dutyStart(d))}/${fmtTime(dutyEnd(d))}`;}),'15:45/07:15');
    await page.evaluate(()=>openNewEntry(state.duties.find(item=>item.date==='2026-10-05').id));await page.click('[data-type="Im Haus"]');assert.equal(await page.locator('#entryEndField').isVisible(),false);assert.equal(await page.textContent('#saveEntry'),'Im Haus starten');await page.locator('#modalContent .modal-actions .secondary-button').click();
    const houseResult=await page.evaluate(()=>{const duty=state.duties.find(item=>item.date==='2026-10-05');startHouseEntry(duty.id,new Date('2026-10-05T20:00'));const entry=openHouseEntry(duty),before=dutyPay(duty);const excluded=!before.entryDetails.some(detail=>detail.id===entry.id);finishHouseEntry(duty.id,entry.id,new Date('2026-10-05T21:15'));return {excluded,end:duty.entries.find(item=>item.id===entry.id).end};});assert.equal(houseResult.excluded,true);assert.equal(houseResult.end,new Date('2026-10-05T21:15').toISOString());
-   await page.click('#newDuty');await page.fill('#dutyDate','2026-10-09');await page.dispatchEvent('#dutyDate','change');assert.equal(await page.locator('#weekendDutyOption').isVisible(),true);await page.check('#addWeekendDuties');await page.click('#saveDuty');assert.equal(await page.evaluate(()=>state.duties.filter(d=>['2026-10-09','2026-10-10','2026-10-11'].includes(d.date)).length),3);
-   await page.click('#newDuty');await page.fill('#dutyDate','2026-10-10');await page.dispatchEvent('#dutyDate','change');assert.equal(await page.locator('#weekendDutyOption').isVisible(),true);await page.click('.secondary-button');
-   await page.click('#newDuty');await page.fill('#dutyDate','2026-10-13');await page.dispatchEvent('#dutyDate','change');assert.equal(await page.locator('#weekendDutyOption').isVisible(),false);await page.click('.secondary-button');
+   await page.click('#newDutyOtherDate');await page.fill('#dutyDate','2026-10-09');await page.dispatchEvent('#dutyDate','change');assert.equal(await page.locator('#weekendDutyOption').isVisible(),true);await page.check('#addWeekendDuties');await page.click('#saveDuty');assert.equal(await page.evaluate(()=>state.duties.filter(d=>['2026-10-09','2026-10-10','2026-10-11'].includes(d.date)).length),3);
+   await page.click('#newDutyOtherDate');await page.fill('#dutyDate','2026-10-10');await page.dispatchEvent('#dutyDate','change');assert.equal(await page.locator('#weekendDutyOption').isVisible(),true);await page.click('.secondary-button');
+   await page.click('#newDutyOtherDate');await page.fill('#dutyDate','2026-10-13');await page.dispatchEvent('#dutyDate','change');assert.equal(await page.locator('#weekendDutyOption').isVisible(),false);await page.click('.secondary-button');
    assert.equal(await page.evaluate(()=>{const saturday=state.duties.find(d=>d.date==='2026-10-10'),sunday=state.duties.find(d=>d.date==='2026-10-11');return fmtTime(dutyStart(saturday))+'/'+fmtTime(dutyStart(sunday));}),'10:30/10:30');
    const initialDutyId=await page.evaluate(()=>state.duties.find(d=>d.date==='2026-10-05').id);await page.click('[data-view="monat"]');await page.evaluate(()=>{selectedMonth=new Date(2026,9,1);renderMonth();});await page.locator(`[data-duty="${initialDutyId}"] .swipe-content`).click();await page.click('#newHistoricalEntry');
    await page.fill('#entryDate','2026-10-06');await page.fill('#entryStart','03:00');await page.fill('#entryEnd','03:10');await page.fill('#entryNote','Test');await page.click('#saveEntry');assert.match(await page.textContent('#mainContent'),/50,96/);
@@ -184,8 +184,32 @@ async function run(name,fn){try{await fn();results.push({name,status:'PASS'});}c
    await page.evaluate(()=>navigator.serviceWorker.ready);await page.waitForTimeout(200);await context.setOffline(true);await page.reload();assert.match(await page.textContent('#mainContent'),/Dienst|Rufbereitschaft/);await context.setOffline(false);
    assert.deepEqual(errors,[]);
   });
+  await run(label+' Schnellanlage heute und Freitag',async()=>{
+   const quickContext=await browser.newContext({viewport:{width,height:844},timezoneId:'Europe/Berlin',serviceWorkers:'block'});
+   try {
+    const quick=await quickContext.newPage();
+    await quick.clock.setFixedTime(new Date('2026-12-03T07:30:00Z'));
+    await quick.goto('http://127.0.0.1:8765');
+    await quick.click('#newDuty');
+    assert.equal(await quick.locator('#modal').evaluate(d=>d.open),false);
+    assert.equal(await quick.evaluate(()=>state.duties.map(d=>d.date).join(',')),'2026-12-03');
+    assert.match(await quick.textContent('#mainContent'),/Heutige Rufbereitschaft geplant/);
+    await quick.reload();
+    assert.equal(await quick.locator('#newDuty').count(),0);
+    assert.equal(await quick.locator('#newDutyOtherDate').isVisible(),true);
+    await quick.clock.setFixedTime(new Date('2026-12-04T05:30:00Z'));
+    await quick.reload();
+    await quick.click('#newDuty');
+    assert.equal(await quick.locator('#dutyDate').count(),0);
+    assert.equal(await quick.locator('#saveTodayDuty').isVisible(),true);
+    await quick.click('#saveTodayWeekend');
+    assert.deepEqual(await quick.evaluate(()=>state.duties.map(d=>d.date)),['2026-12-03','2026-12-04','2026-12-05','2026-12-06']);
+    assert.match(await quick.textContent('#mainContent'),/Heutiger Dienst angelegt/);
+   } finally { await quickContext.close(); }
+  });
   await browser.close();
  }
  fs.writeFileSync(path.join(__dirname,'results.json'),JSON.stringify(results,null,2));console.log(JSON.stringify({passed:results.filter(r=>r.status==='PASS').length,failed:results.filter(r=>r.status==='FAIL').length}));
 })().catch(e=>{fs.writeFileSync(path.join(__dirname,'results.json'),JSON.stringify(results,null,2));console.error(e);process.exit(1);});
+
 

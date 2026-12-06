@@ -24,7 +24,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
       await page.waitForTimeout(1200);
       await page.waitForLoadState('domcontentloaded');
       assert.equal(await page.evaluate(()=>APP_VERSION),version);
-      await page.click('#newDuty');
+      await page.click('#newDutyOtherDate');
       assert.equal(await page.locator('#modalContent input[type="datetime-local"]').count(),0);
       await page.fill('#dutyDate','2026-10-05');await page.dispatchEvent('#dutyDate','change');
       await page.locator('#saveDuty').scrollIntoViewIfNeeded();await page.click('#saveDuty');
@@ -38,3 +38,4 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
     } finally {await browser.close();}
   }
 })().catch(error=>{console.error(error);process.exit(1);});
+

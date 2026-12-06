@@ -687,3 +687,5 @@ dialog.action-sheet-open button {
 .tariff-details > summary { color: var(--blue, #007aff); font-size: .95rem; cursor: pointer; padding: 6px 0; }
 .tariff-details[open] > summary { margin-bottom: 14px; }
 .tariff-error { color: #b42318; }
+
+.duty-create-actions { display: grid; gap: .6rem; margin-block: .75rem; }

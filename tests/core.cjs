@@ -22,6 +22,19 @@ const end=testSource.indexOf('return checks;',start)+'return checks;'.length;
 const checks=vm.runInContext('(function(){'+testSource.slice(start,end)+'})()',context);
 const uiChecks=vm.runInContext(`(function(){
  const result=[];function check(name,condition){if(!condition)throw Error(name);result.push(name);}
+ state.settings=normalizeSettings();state.duties=[];
+ beginTodayDuty(new Date('2026-12-03T08:30:00'));
+ check('Schnellanlage speichert ohne Datumsdialog den heutigen Dienst mit Standardbeginn',
+   !modal.open&&state.duties.length===1&&state.duties[0].date==='2026-12-03'&&fmtTime(dutyStart(state.duties[0]))==='15:45');
+ beginTodayDuty(new Date('2026-12-03T09:00:00'));
+ check('Schnellanlage legt denselben Tag nicht doppelt an',state.duties.length===1);
+ beginTodayDuty(new Date('2026-12-04T08:30:00'));
+ check('Freitag fragt nach Einzel- oder Wochenenddienst ohne Datumsauswahl',modal.open&&modalContent.innerHTML.includes('saveTodayWeekend')&&!modalContent.innerHTML.includes('id="dutyDate"')&&state.duties.length===1);
+ document.getElementById('saveTodayDuty').onclick();
+ check('Nur heute speichert nur den Freitag',state.duties.length===2&&state.duties[1].date==='2026-12-04');
+ state.duties=[];
+ beginTodayDuty(new Date('2026-12-04T08:30:00'));document.getElementById('saveTodayWeekend').onclick();
+ check('Freitag bis Sonntag bleiben drei getrennte Dienste',state.duties.map(d=>d.date).join(',')==='2026-12-04,2026-12-05,2026-12-06'&&fmtTime(dutyStart(state.duties[1]))==='10:30');
  state.settings=normalizeSettings({showPay:true});state.duties=[];
  check('Bestätigte Periode ab März ergänzt',state.settings.rateHistory.some(r=>r.validFrom==='2026-03-01'&&r.holidayTimeOff==='yes'&&r.supplementBaseRate===50.26));
  openNewDuty();document.getElementById('dutyDate').value='2026-10-05';
@@ -156,4 +169,5 @@ return checks;
 
 fs.writeFileSync(path.join(__dirname,'core-results.json'),JSON.stringify({host:'Node production-script VM, Europe/Berlin',passed:checks.length,failed:0,checks},null,2));
 console.log(checks.length+' calculation / tariff / migration checks passed');
+
 

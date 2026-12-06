@@ -4,7 +4,7 @@ const STORAGE_KEY = 'dienst-webapp-v1';
 const BACKUP_DATE_KEY = 'dienst-last-backup';
 const BACKUP_REMINDER_DAYS = 30;
 const BACKUP_DISMISSED_KEY = 'dienst-backup-reminder-dismissed';
-const APP_VERSION = '7.56';
+const APP_VERSION = '7.57';
 const TARIFF_GROUPS = Object.freeze({
   I: { label: 'Ärztin/Arzt (Assistenzarzt)', stages: 6 },
   II: { label: 'Fachärztin/Facharzt', stages: 6 },
@@ -657,7 +657,9 @@ function goHome() {
 let lastDutySignature = '';
 function dutyViewSignature() {
   const {duty,planned}=homeDuty();
-  return duty ? `${duty.id}|${planned?'planned':'active'}|${duty.date}|${duty.entries.length}|${sum(duty, 'Telefonisch')}|${sum(duty, 'Im Haus')}` : 'none';
+  const today=localDateKey(new Date());
+  const todayDuty=state.duties.find(item=>item.date===today);
+  return `${today}|${todayDuty?.id ?? ''}|${duty ? `${duty.id}|${planned?'planned':'active'}|${duty.date}|${duty.entries.length}|${sum(duty, 'Telefonisch')}|${sum(duty, 'Im Haus')}` : 'none'}`;
 }
 function refreshTimeSensitiveView(force = false) {
   if (document.visibilityState === 'hidden') return;
@@ -671,6 +673,19 @@ function refreshTimeSensitiveView(force = false) {
   }
 }
 
+function dutyCreationActions(duty) {
+  const today=localDateKey(new Date());
+  const todayDuty=state.duties.find(item=>item.date===today);
+  return `<div class="duty-create-actions">
+    ${!todayDuty ? '<button class="primary" id="newDuty" type="button">Heutigen Dienst anlegen</button>' : duty?.id!==todayDuty.id ? `<div class="small-note">Heutiger Dienst angelegt · ${fmtTime(dutyStart(todayDuty))} Uhr</div>` : ''}
+    <button class="secondary-button" id="newDutyOtherDate" type="button">Dienst für anderes Datum anlegen</button>
+  </div>`;
+}
+function bindDutyCreationActions() {
+  const todayButton=document.getElementById('newDuty');
+  if(todayButton) todayButton.onclick=()=>beginTodayDuty();
+  document.getElementById('newDutyOtherDate').onclick=()=>openNewDuty();
+}
 function renderDuty() {
   title.textContent = 'Dienst';
   subtitle.textContent = 'Rufbereitschaft erfassen';
@@ -683,9 +698,9 @@ function renderDuty() {
         <div class="empty-title">Kein aktiver Dienst</div>
         <div class="empty-text">Lege einen Dienst an. Die Start- und Endzeit wird automatisch passend zum Wochentag berechnet.</div>
       </section>
-      <button class="primary" id="newDuty" type="button">Neuen Dienst anlegen</button>
+      ${dutyCreationActions()}
 `;
-    document.getElementById('newDuty').onclick = openNewDuty;
+    bindDutyCreationActions();
     return;
   }
   const entries = [...duty.entries].sort((a, b) => new Date(a.start) - new Date(b.start));
@@ -707,7 +722,9 @@ function renderDuty() {
     <div class="card-header">Einsätze</div>
     <section class="card">${entries.length ? entries.map(entry => entryRow(duty, entry, true)).join('') : '<div class="empty">Noch keine Einsätze</div>'}</section>
     ${state.settings.showPay ? payDetailCard(duty) : ''}
+    ${dutyCreationActions(duty)}
 `;
+  bindDutyCreationActions();
   if (!runningHouse) document.getElementById('newEntry').onclick = () => openNewEntry(duty.id);
   if (runningHouse) document.getElementById('finishHouseEntry').onclick = () => finishHouseEntry(duty.id, runningHouse.id);
   bindInteractiveEntries();
@@ -1114,6 +1131,38 @@ function weekendDutyDates(selectedDate) {
   friday.setDate(friday.getDate()-(day===0?2:day===6?1:0));
   return [0,1,2].map(offset=>{const date=new Date(friday);date.setDate(date.getDate()+offset);return localDateKey(date);});
 }
+function createDuties(dates) {
+  const existing=dates.filter(date=>state.duties.some(duty=>duty.date===date));
+  if(existing.length) return existing.length===1 ? `Für den ${fmtShortDate(parseLocalDate(existing[0]))} gibt es bereits einen Dienst.` : 'Mindestens einer der Wochenenddienste existiert bereits. Es wurde nichts angelegt.';
+  for(const date of dates) state.duties.push({id:uid(),date,...scheduledDutyBounds(date),entries:[]});
+  saveState();
+  if(modal.open) modal.close();
+  currentView='dienst';
+  selectedDutyId=null;
+  for(const tab of document.querySelectorAll('.tab')) tab.classList.toggle('active',tab.dataset.view==='dienst');
+  refreshTimeSensitiveView(true);
+  return '';
+}
+function beginTodayDuty(now=new Date()) {
+  const today=localDateKey(now);
+  if(state.duties.some(duty=>duty.date===today)) { refreshTimeSensitiveView(true); return; }
+  if(now.getDay()!==5) { createDuties([today]); return; }
+  modalContent.innerHTML=`<div class="modal-body">
+    <div class="modal-title">Rufbereitschaft am Freitag</div>
+    <div class="small-note">${fmtDate(now)} · ${scheduleText(today)}</div>
+    <button class="primary" type="button" id="saveTodayDuty">Nur heute</button>
+    <button class="secondary-button" type="button" id="saveTodayWeekend">Ganzes Wochenende</button>
+    <div id="modalError" class="error" role="status"></div>
+    <button class="secondary-button">Abbrechen</button>
+  </div>`;
+  modal.showModal();
+  const save=dates=>{
+    const error=createDuties(dates);
+    if(error) document.getElementById('modalError').textContent=error;
+  };
+  document.getElementById('saveTodayDuty').onclick=()=>save([today]);
+  document.getElementById('saveTodayWeekend').onclick=()=>save(weekendDutyDates(today));
+}
 function openNewDuty() {
   modal.classList.add('duty-date-dialog');
   const now = new Date();
@@ -1143,18 +1192,8 @@ function openNewDuty() {
     const date = document.getElementById('dutyDate').value;
     if (!date) { document.getElementById('modalError').textContent = 'Bitte ein Datum auswählen.'; return; }
     const dates=document.getElementById('addWeekendDuties').checked?weekendDutyDates(date):[date];
-    const existing=dates.filter(candidate=>state.duties.some(duty=>duty.date===candidate));
-    if (existing.length) {
-      document.getElementById('modalError').textContent = existing.length===1 ? `Für den ${fmtShortDate(parseLocalDate(existing[0]))} gibt es bereits einen Dienst.` : 'Mindestens einer der Wochenenddienste existiert bereits. Es wurde nichts angelegt.';
-      return;
-    }
-    for(const dutyDate of dates) state.duties.push({id:uid(),date:dutyDate,...scheduledDutyBounds(dutyDate),entries:[]});
-    saveState();
-    modal.close();
-    currentView = 'dienst';
-    selectedDutyId = null;
-    for (const tab of document.querySelectorAll('.tab')) tab.classList.toggle('active', tab.dataset.view === 'dienst');
-    refreshTimeSensitiveView(true);
+    const error=createDuties(dates);
+    if(error) document.getElementById('modalError').textContent=error;
   };
 }
 
@@ -2086,5 +2125,6 @@ document.addEventListener('click', e => {
     if (wrap) wrap.hidden = true;
   }
 });
+
 
 
