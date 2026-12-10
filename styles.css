@@ -12,7 +12,6 @@
   --line: rgba(25,33,45,.09);
   --shadow: 0 6px 24px rgba(26, 39, 64, .07);
 }
-.swipe-list > .week-break { margin-top: 12px; }
 .overtime-row {
   display: flex; justify-content: space-between; align-items: center; gap: 10px;
   width: 100%; padding: 8px 14px; border-radius: 12px; text-align: left;
@@ -182,6 +181,7 @@ textarea { resize: vertical; min-width: 0; }
 .swipe-list { display: grid; gap: 10px; }
 .swipe-item { position: relative; overflow: hidden; border-radius: 17px; background: var(--red); box-shadow: var(--shadow); touch-action: pan-y; }
 .swipe-item + .swipe-item { margin-top: 0; }
+.swipe-list > .week-break { margin-top: 12px; }
 .swipe-content { position: relative; z-index: 2; width: 100%; min-height: 72px; background: var(--card); transition: transform .22s cubic-bezier(.22,.75,.2,1); will-change: transform; }
 .swipe-item.open .swipe-content { transform: translateX(-92px); }
 .swipe-delete-action { position: absolute; z-index: 1; inset: 0 0 0 auto; width: 92px; border: 0; background: var(--red); color: #fff; font-weight: 750; font-size: 15px; }
