@@ -121,8 +121,11 @@ async function run(name,fn){try{await fn();results.push({name,status:'PASS'});}c
    await page.click('#saveDuty');
    assert.equal(await page.evaluate(()=>{const d=state.duties.find(item=>item.date==='2026-10-05');return `${fmtTime(dutyStart(d))}/${fmtTime(dutyEnd(d))}`;}),'15:45/07:15');
    await page.evaluate(()=>openNewEntry(state.duties.find(item=>item.date==='2026-10-05').id));
+   assert.doesNotMatch(await page.textContent('#modalContent'),/Patienten-ID|Foto aufnehmen/);
+   assert.equal(await page.locator('#scanPatientId, #entryPatientIdPhoto').count(),0);
    const phoneDefaultEnd=await page.inputValue('#entryEnd');
    await page.click('[data-type="Im Haus"]');
+   assert.doesNotMatch(await page.textContent('#modalContent'),/Patienten-ID|Foto aufnehmen/);
    assert.equal(await page.locator('#entryEndField').isVisible(),true);assert.equal(await page.inputValue('#entryEnd'),'');assert.equal(await page.textContent('#saveEntry'),'Im Haus starten');
    await page.fill('#entryStart','23:45');await page.fill('#entryEnd','00:15');
    await page.click('[data-type="Telefonisch"]');assert.equal(await page.inputValue('#entryEnd'),phoneDefaultEnd);
@@ -176,8 +179,8 @@ async function run(name,fn){try{await fn();results.push({name,status:'PASS'});}c
    const dutyCount=await page.evaluate(()=>state.duties.length);page.once('dialog',d=>d.accept());await page.evaluate(()=>deleteDutyById(state.duties[0].id));await page.click('#undoToastButton');assert.equal(await page.evaluate(()=>state.duties.length),dutyCount);
   }
   await page.click('#homeButton');assert.match(await page.textContent('#mainContent'),/Kein aktiver Dienst|Aktuelle Rufbereitschaft/);
-  await run(label+' UI Foto Ausschnitt und Speicherung',async()=>{
-   await page.evaluate(()=>{openNewEntry(state.duties[0].id);const c=document.createElement('canvas');c.width=1200;c.height=600;c.getContext('2d').fillRect(0,0,1200,600);patientPhotoTempImage=c.toDataURL('image/jpeg');openPatientPhotoCrop();});
+  await run(label+' UI Foto Ausschnitt beim Bearbeiten eines bestehenden Einsatzes',async()=>{
+   await page.evaluate(()=>{const duty=state.duties.find(d=>d.entries.length);openEditEntry(duty.id,duty.entries[0].id);const c=document.createElement('canvas');c.width=1200;c.height=600;c.getContext('2d').fillRect(0,0,1200,600);patientPhotoTempImage=c.toDataURL('image/jpeg');openPatientPhotoCrop();});
    await page.waitForFunction(()=>document.getElementById('ppImage').naturalWidth>0);await page.click('#ppCropSave');assert.match(await page.inputValue('#entryPatientIdPhoto'),/^data:image\/jpeg;base64,/);await page.evaluate(()=>modal.close());
   });
   await run(label+' UI Breite, Fehlerfreiheit und Offline',async()=>{

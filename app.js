@@ -2,7 +2,7 @@
 
 const STORAGE_KEY = 'dienst-webapp-v1';
 const BACKUP_DATE_KEY = 'dienst-last-backup';
-const APP_VERSION = '7.61';
+const APP_VERSION = '7.62';
 const TARIFF_GROUPS = Object.freeze({
   I: { label: 'Ärztin/Arzt (Assistenzarzt)', stages: 6 },
   II: { label: 'Fachärztin/Facharzt', stages: 6 },
@@ -1295,35 +1295,11 @@ function openNewEntry(dutyId) {
     <label class="field"><span>Datum</span><input id="entryDate" type="date" value="${localDateKey(defaultDate)}"></label>
     <label class="field"><span>Startzeit</span><input id="entryStart" type="time" value="${pad(defaultDate.getHours())}:${pad(defaultDate.getMinutes())}"></label>
     <label class="field" id="entryEndField"><span>Endzeit</span><input id="entryEnd" type="time" value="${pad(defaultEnd.getHours())}:${pad(defaultEnd.getMinutes())}"></label>
-    <label class="field"><span>Patienten-ID (optional)</span>
-      <div class="patient-photo-entry-row">
-        <button type="button" class="patient-scan-button" id="scanPatientId" aria-label="Patienten-ID fotografieren"><svg class="patient-camera-icon" viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M8.3 6.5 9.5 4.8h5L15.7 6.5H18a3 3 0 0 1 3 3v7.2a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V9.5a3 3 0 0 1 3-3h2.3Z"/>
-          <circle cx="12" cy="13" r="3.6"/>
-        </svg><span>Foto aufnehmen</span></button>
-        <button type="button" class="patient-info-button" id="patientScanInfo" aria-label="Information zur Patienten-ID">i</button>
-      </div>
-      <input type="hidden" id="entryPatientIdPhoto">
-      <div id="entryPatientIdPhotoPreviewWrap" class="patient-id-photo-preview-wrap" hidden>
-        <div class="patient-id-photo-preview-label">Gespeicherter Ausschnitt</div>
-        <img id="entryPatientIdPhotoPreview" class="patient-id-photo-preview" alt="Foto der Patienten-ID">
-        <button type="button" id="removePatientIdPhoto" class="secondary-button patient-id-photo-remove">Foto entfernen</button>
-      </div>
-    </label>
     <label class="field"><span>Bemerkung (optional)</span><textarea id="entryNote" rows="3" maxlength="200" placeholder="z. B. OP"></textarea></label>
     <div id="modalError" class="error"></div>
     <div class="modal-actions"><button type="button" class="primary" id="saveEntry">Speichern</button><button class="secondary-button">Abbrechen</button></div>
   </div>`;
   modal.showModal();
-  if (typeof entry !== 'undefined' && entry?.patientIdPhoto) {
-    const photoInput = document.getElementById('entryPatientIdPhoto');
-    const photoPreview = document.getElementById('entryPatientIdPhotoPreview');
-    const photoWrap = document.getElementById('entryPatientIdPhotoPreviewWrap');
-    if (photoInput) photoInput.value = entry.patientIdPhoto;
-    if (photoPreview) photoPreview.src = entry.patientIdPhoto;
-    if (photoWrap) photoWrap.hidden = false;
-  }
-  bindPatientIdTools();
   const endInput = document.getElementById('entryEnd');
   const saveButton = document.getElementById('saveEntry');
   const endByType = {'Telefonisch':endInput.value,'Im Haus':''};
@@ -1360,8 +1336,7 @@ function openNewEntry(dutyId) {
     if (endDate && endDate <= startDate) endDate.setDate(endDate.getDate() + 1);
     if (startDate < dutyStart(duty) || startDate >= dutyEnd(duty)) { error.textContent = 'Die Startzeit muss innerhalb dieses Dienstes liegen.'; return; }
     if (endDate && endDate > dutyEnd(duty)) { error.textContent = `Die Endzeit darf nicht nach dem Dienstende um ${fmtTime(dutyEnd(duty))} Uhr liegen.`; return; }
-    const patientIdPhoto = document.getElementById('entryPatientIdPhoto')?.value || '';
-    duty.entries.push({ id: uid(), type, start: startDate.toISOString(), ...(endDate ? {end:endDate.toISOString()} : {}), patientIdPhoto, note });
+    duty.entries.push({ id: uid(), type, start: startDate.toISOString(), ...(endDate ? {end:endDate.toISOString()} : {}), note });
     saveState();
     modal.close();
     render();
