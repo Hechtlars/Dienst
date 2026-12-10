@@ -142,6 +142,7 @@ async function run(name,fn){try{await fn();results.push({name,status:'PASS'});}c
    await page.click('#backMonth');
    const expected=await page.evaluate(()=>monthDuties().map(d=>hourLabel(dutyRoundedHours(d))+' gerundet'));
    assert.deepEqual(await page.locator('.duty-rounded-hours').allTextContents(),expected);
+   assert.doesNotMatch(await page.locator('.swipe-list').textContent(),/Uhr am Folgetag/);
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
    await page.locator('[data-kind="duty"] .swipe-content').first().click();
   });
@@ -149,9 +150,13 @@ async function run(name,fn){try{await fn();results.push({name,status:'PASS'});}c
    await page.click('#backMonth');await page.click('#payrollComparison');assert.equal(await page.inputValue('#payrollPaymentMonth'),'2026-11');await page.fill('[data-payroll="total"]','160');await page.check('#payrollComplete');await page.click('#savePayroll');await page.click('#payrollComparison');assert.equal(await page.inputValue('[data-payroll="total"]'),'160');await page.click('#closePayroll');
   });
   await run(label+' UI CSV / PDF / Backup exportieren und importieren',async()=>{
+   assert.equal(await page.locator('#mainContent #exportCsv, #mainContent #printReport').count(),0);
+   await page.click('#menuButton');
+   assert.equal(await page.locator('#exportCsv').isVisible(),false);
+   await page.click('#monthExportOptions summary');
    let [download]=await Promise.all([page.waitForEvent('download'),page.click('#exportCsv')]);const csv=await fs.promises.readFile(await download.path(),'utf8');assert.match(csv,/Einsatzvergütung EUR/);assert.match(csv,/Bearbeitet/);
    const [popup]=await Promise.all([page.waitForEvent('popup'),page.click('#printReport')]);await popup.waitForLoadState();assert.match(await popup.textContent('body'),/Besonderer RB-Zuschlag/);assert.match(await popup.textContent('body'),/Bearbeitet/);await popup.close();
-   await page.click('#menuButton');await page.click('#openBackup');[download]=await Promise.all([page.waitForEvent('download'),page.click('#exportBackup')]);const backup=await fs.promises.readFile(await download.path());const parsed=JSON.parse(backup);assert.equal(parsed.settings.payroll['2026-10'].values.total,160);
+   await page.click('#openBackup');[download]=await Promise.all([page.waitForEvent('download'),page.click('#exportBackup')]);const backup=await fs.promises.readFile(await download.path());const parsed=JSON.parse(backup);assert.equal(parsed.settings.payroll['2026-10'].values.total,160);
    page.once('dialog',d=>d.accept());await page.setInputFiles('#importInput',{name:'backup.json',mimeType:'application/json',buffer:backup});await page.waitForTimeout(100);assert.equal(await page.evaluate(()=>state.duties[0].entries[0].note),'Bearbeitet');
   });
   // Confirm dialog for delete handled explicitly, then undo.
@@ -211,5 +216,6 @@ async function run(name,fn){try{await fn();results.push({name,status:'PASS'});}c
  }
  fs.writeFileSync(path.join(__dirname,'results.json'),JSON.stringify(results,null,2));console.log(JSON.stringify({passed:results.filter(r=>r.status==='PASS').length,failed:results.filter(r=>r.status==='FAIL').length}));
 })().catch(e=>{fs.writeFileSync(path.join(__dirname,'results.json'),JSON.stringify(results,null,2));console.error(e);process.exit(1);});
+
 
 

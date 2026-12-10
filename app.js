@@ -4,7 +4,7 @@ const STORAGE_KEY = 'dienst-webapp-v1';
 const BACKUP_DATE_KEY = 'dienst-last-backup';
 const BACKUP_REMINDER_DAYS = 30;
 const BACKUP_DISMISSED_KEY = 'dienst-backup-reminder-dismissed';
-const APP_VERSION = '7.57';
+const APP_VERSION = '7.58';
 const TARIFF_GROUPS = Object.freeze({
   I: { label: 'Ärztin/Arzt (Assistenzarzt)', stages: 6 },
   II: { label: 'Fachärztin/Facharzt', stages: 6 },
@@ -734,7 +734,7 @@ function renderDuty() {
 
 function renderMonth() {
   title.textContent = 'Monat';
-  subtitle.textContent = 'Auswertung und Export';
+  subtitle.textContent = 'Monatsauswertung';
   const duties = monthDuties();
   const totals = monthTotals(duties);
   const totalHours = totals.phoneHours + totals.houseHours;
@@ -759,11 +759,7 @@ function renderMonth() {
       </div>
     </section>
     ${state.settings.showPay ? `<section class="pay-month-card"><div><div class="pay-kicker">Vergütung ${fmtMonth(selectedMonth)}</div><div class="pay-subtitle">Summe aller erfassten Dienste</div></div><div class="pay-month-value">${fmtMoney(monthPay(duties))}</div><div class="small-note">${(() => { const m=monthPayDetails(duties);return `${duties.length} Rufbereitschaften · ${m.actual.toFixed(0)} tatsächliche Minuten · ${m.hours} vergütete Stunden · Einsatzvergütung ${fmtMoney(m.hoursPay)} · Pauschalen ${fmtMoney(m.allowance)} · Nacht ${fmtMoney(m.supplements.night)} · Staffel ${fmtMoney(m.tierPay)} · RB 00–06 ${fmtMoney(m.specialRB)} · Samstag ${fmtMoney(m.supplements.saturday)} · Sonntag ${fmtMoney(m.supplements.sunday)} · Feiertag ${fmtMoney(m.supplements.holiday)} · 24./31.12. ${fmtMoney(m.supplements.specialDecember)}`; })()}</div>${monthPayDetails(duties).incomplete ? `<div class="small-note">Vorläufiger Vergleichswert: ${escapeHtml(monthPayDetails(duties).incompleteReasons.join('; '))}.</div>` : ''}${grossForecastHtml(selectedMonth)}${calculationHelpCard(selectedMonth)}</section>` : ''}
-    <div class="month-actions">
-      <button class="action-button" id="exportCsv" type="button">CSV exportieren</button>
-      <button class="action-button" id="printReport" type="button">PDF-Bericht</button>
-      ${state.settings.showPay ? '<button class="action-button" id="payrollComparison" type="button">Gehaltsabrechnung prüfen</button>' : ''}
-    </div>
+    ${state.settings.showPay ? '<div class="month-actions"><button class="action-button" id="payrollComparison" type="button">Gehaltsabrechnung prüfen</button></div>' : ''}
     <div class="card-header">Dienste</div>
     <section class="swipe-list">${duties.length ? duties.map(duty => {
       const phone = sum(duty, 'Telefonisch');
@@ -775,7 +771,6 @@ function renderMonth() {
           <div class="row-main">
             <div class="row-title">${fmtDate(dutyStart(duty))}</div>
             <div class="row-subtitle duty-rounded-hours">${hourLabel(dutyRoundedHours(duty))} gerundet${openHouseEntry(duty) ? ' · Haus-Einsatz läuft noch' : ''}</div>
-            <div class="row-subtitle">${dutyTimeText(duty)}</div>
             <div class="duty-summary">${count} ${count === 1 ? 'Einsatz' : 'Einsätze'} · Telefonisch: ${phone} Min. · Im Haus: ${house} Min.</div>
           </div><span class="chevron">›</span>
         </div>
@@ -784,8 +779,6 @@ function renderMonth() {
     ${privacyNote()}`;
   document.getElementById('prevMonth').onclick = () => { selectedMonth = new Date(selectedMonth.getFullYear(), selectedMonth.getMonth() - 1, 1); renderMonth(); };
   document.getElementById('nextMonth').onclick = () => { selectedMonth = new Date(selectedMonth.getFullYear(), selectedMonth.getMonth() + 1, 1); renderMonth(); };
-  document.getElementById('exportCsv').onclick = exportMonthCsv;
-  document.getElementById('printReport').onclick = printMonthReport;
   if (state.settings.showPay) {
     document.getElementById('payrollComparison').onclick = openPayrollComparison;
     document.getElementById('calculationHelpToggle').onclick = () => { calculationHelpOpen = !calculationHelpOpen; renderMonth(); };
@@ -1466,6 +1459,13 @@ function openMenu() {
       <button type="button" class="primary settings-save" id="savePaySettings">Einstellungen speichern</button>
     </div>
     <div class="modal-section-title">Lokale Daten</div>
+    ${currentView === 'monat' ? `<details class="tariff-details" id="monthExportOptions">
+      <summary>Monat exportieren · ${fmtMonth(selectedMonth)}</summary>
+      <div class="modal-actions">
+        <button type="button" class="secondary-button" id="exportCsv">CSV exportieren</button>
+        <button type="button" class="secondary-button" id="printReport">PDF-Bericht</button>
+      </div>
+    </details>` : ''}
     <button type="button" class="secondary-button" id="openBackup">Datensicherung</button>
     <div class="modal-section-title">Hinweis</div>
     <div class="privacy-note"><span aria-hidden="true">🔒</span><span>Auch die Lohnangaben werden ausschließlich lokal auf diesem Gerät gespeichert und nicht an GitHub oder einen Server übertragen.</span></div>
@@ -1605,6 +1605,10 @@ function openMenu() {
     modal.close();
     render();
   };
+  if(currentView === 'monat') {
+    document.getElementById('exportCsv').onclick = exportMonthCsv;
+    document.getElementById('printReport').onclick = printMonthReport;
+  }
   document.getElementById('openBackup').onclick = () => { modal.close(); openBackupMenu(); };
 }
 function openBackupMenu() {
@@ -2125,6 +2129,7 @@ document.addEventListener('click', e => {
     if (wrap) wrap.hidden = true;
   }
 });
+
 
 
 

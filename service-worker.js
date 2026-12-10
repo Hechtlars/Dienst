@@ -1,4 +1,4 @@
-const CACHE = 'dienst-pwa-v7-57';
+const CACHE = 'dienst-pwa-v7-58';
 const ASSETS = [
   './',
   './index.html',
@@ -23,5 +23,6 @@ self.addEventListener('fetch', event => {
     return response;
   }).catch(() => caches.match(event.request).then(cached => cached || caches.match('./index.html'))));
 });
+
 
 
