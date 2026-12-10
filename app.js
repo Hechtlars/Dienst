@@ -2,7 +2,7 @@
 
 const STORAGE_KEY = 'dienst-webapp-v1';
 const BACKUP_DATE_KEY = 'dienst-last-backup';
-const APP_VERSION = '7.62';
+const APP_VERSION = '7.63';
 const TARIFF_GROUPS = Object.freeze({
   I: { label: 'Ärztin/Arzt (Assistenzarzt)', stages: 6 },
   II: { label: 'Fachärztin/Facharzt', stages: 6 },
@@ -708,7 +708,7 @@ function monthOvertime() {
 }
 function renderDuty() {
   title.textContent = 'Dienst';
-  subtitle.textContent = 'Rufbereitschaft erfassen';
+  subtitle.hidden = true;
   const {duty,planned}=homeDuty();
   lastDutySignature = dutyViewSignature();
   if (!duty) {
@@ -731,7 +731,6 @@ function renderDuty() {
     <section class="card hero">
       <div class="hero-kicker">${planned?'Heutige Rufbereitschaft geplant':'Aktuelle Rufbereitschaft'}</div>
       <div class="hero-date">${fmtDate(dutyStart(duty))}</div>
-      <div class="hero-time">${dutyTimeText(duty)}</div>
       ${planned?`<div class="small-note">Beginnt heute um ${fmtTime(dutyStart(duty))} Uhr.</div>`:timelineHtml(duty)}
     </section>
     <section class="stats">
@@ -765,6 +764,7 @@ function monthOverviewRows(duties, overtime) {
 function renderMonth() {
   title.textContent = 'Monat';
   subtitle.textContent = 'Monatsauswertung';
+  subtitle.hidden = false;
   const duties = monthDuties();
   const overtime=monthOvertime();
   const rows=monthOverviewRows(duties,overtime);
@@ -826,6 +826,7 @@ function renderDutyDetail(id) {
   if (!duty) { selectedDutyId = null; renderMonth(); return; }
   title.textContent = fmtShortDate(dutyStart(duty));
   subtitle.textContent = 'Dienstübersicht';
+  subtitle.hidden = false;
   const entries = [...duty.entries].sort((a, b) => new Date(a.start) - new Date(b.start));
   const phoneMinutes = sum(duty, 'Telefonisch');
   const houseMinutes = sum(duty, 'Im Haus');
