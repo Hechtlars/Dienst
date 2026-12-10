@@ -140,7 +140,7 @@ async function run(name,fn){try{await fn();results.push({name,status:'PASS'});}c
   });
   await run(label+' Dienststunden in Monatsliste',async()=>{
    await page.click('#backMonth');
-   const expected=await page.evaluate(()=>monthDuties().map(d=>hourLabel(dutyRoundedHours(d))+' gerundet'));
+   const expected=await page.evaluate(()=>monthDuties().reverse().map(d=>hourLabel(dutyRoundedHours(d))+' gerundet'));
    assert.deepEqual(await page.locator('.duty-rounded-hours').allTextContents(),expected);
    assert.doesNotMatch(await page.locator('.swipe-list').textContent(),/Uhr am Folgetag/);
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
@@ -233,6 +233,10 @@ async function run(name,fn){try{await fn();results.push({name,status:'PASS'});}c
     await p.click('[data-view="monat"]');
     assert.match(await p.locator('.overtime-row').textContent(),/9\. Dezember 2026.*19:15 Uhr/s);
     assert.equal(await p.locator('[data-kind="duty"]').count(),0);
+    await p.evaluate(()=>{state.duties=[{id:'monday',date:'2026-12-07',entries:[]},{id:'sunday',date:'2026-12-06',entries:[]}];renderMonth();});
+    assert.deepEqual(await p.locator('.swipe-list [data-overview-date]').evaluateAll(rows=>rows.map(row=>[row.dataset.overviewDate,row.classList.contains('week-break')])),[['2026-12-06',false],['2026-12-07',true],['2026-12-09',false]]);
+    assert.ok(await p.locator('.week-break').evaluate(row=>parseFloat(getComputedStyle(row).marginTop)>0));
+    assert.equal(await p.locator('#backupReminder, #overtimeHeading').count(),0);
     await p.click('.overtime-row');
     await p.fill('#overtimeTime','19:20');
     await p.click('#saveOvertime');
@@ -247,6 +251,7 @@ async function run(name,fn){try{await fn();results.push({name,status:'PASS'});}c
  }
  fs.writeFileSync(path.join(__dirname,'results.json'),JSON.stringify(results,null,2));console.log(JSON.stringify({passed:results.filter(r=>r.status==='PASS').length,failed:results.filter(r=>r.status==='FAIL').length}));
 })().catch(e=>{fs.writeFileSync(path.join(__dirname,'results.json'),JSON.stringify(results,null,2));console.error(e);process.exit(1);});
+
 
 
 

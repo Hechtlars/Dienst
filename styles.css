@@ -12,7 +12,7 @@
   --line: rgba(25,33,45,.09);
   --shadow: 0 6px 24px rgba(26, 39, 64, .07);
 }
-.overtime-list { display: grid; gap: 6px; }
+.swipe-list > .week-break { margin-top: 12px; }
 .overtime-row {
   display: flex; justify-content: space-between; align-items: center; gap: 10px;
   width: 100%; padding: 8px 14px; border-radius: 12px; text-align: left;
@@ -696,4 +696,5 @@ dialog.action-sheet-open button {
 .tariff-error { color: #b42318; }
 
 .duty-create-actions { display: grid; gap: .6rem; margin-block: .75rem; }
+
 

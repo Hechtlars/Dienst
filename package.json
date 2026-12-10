@@ -1,6 +1,6 @@
 {
   "name": "dienst-rufbereitschaft",
-  "version": "7.59.0",
+  "version": "7.60.0",
   "private": true,
   "scripts": {
     "test": "node tests/core.cjs",
@@ -10,6 +10,7 @@
     "playwright": "1.64.0"
   }
 }
+
 
 
 

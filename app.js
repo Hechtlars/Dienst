@@ -2,9 +2,7 @@
 
 const STORAGE_KEY = 'dienst-webapp-v1';
 const BACKUP_DATE_KEY = 'dienst-last-backup';
-const BACKUP_REMINDER_DAYS = 30;
-const BACKUP_DISMISSED_KEY = 'dienst-backup-reminder-dismissed';
-const APP_VERSION = '7.59';
+const APP_VERSION = '7.60';
 const TARIFF_GROUPS = Object.freeze({
   I: { label: 'Ärztin/Arzt (Assistenzarzt)', stages: 6 },
   II: { label: 'Fachärztin/Facharzt', stages: 6 },
@@ -39,9 +37,6 @@ const modalContent = document.getElementById('modalContent');
 const importInput = document.getElementById('importInput');
 const updateBanner = document.getElementById('updateBanner');
 const updateButton = document.getElementById('updateButton');
-const backupReminder = document.getElementById('backupReminder');
-const backupReminderButton = document.getElementById('backupReminderButton');
-const backupReminderDismiss = document.getElementById('backupReminderDismiss');
 
 const nativeShowModal = modal.showModal.bind(modal);
 modal.showModal = () => {
@@ -62,11 +57,6 @@ document.getElementById('menuButton').addEventListener('click', openMenu);
 document.getElementById('homeButton').addEventListener('click', goHome);
 importInput.addEventListener('change', importBackup);
 updateButton.addEventListener('click', applyUpdate);
-backupReminderButton.addEventListener('click', openBackupMenu);
-backupReminderDismiss.addEventListener('click', () => {
-  localStorage.setItem(BACKUP_DISMISSED_KEY, new Date().toISOString());
-  backupReminder.hidden = true;
-});
 
 function loadState() {
   try {
@@ -156,7 +146,6 @@ function normalizeSettings(settings = {}) {
 function saveState() {
   try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
   catch(error) { alert('Speichern fehlgeschlagen: Der lokale Speicher ist voll oder nicht verfügbar. Exportiere sofort eine Sicherung; die zuletzt eingegebenen Daten sind nur in dieser geöffneten App vorhanden.'); throw error; }
-  showBackupReminder();
 }
 function uid() { return crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`; }
 function pad(n) { return String(n).padStart(2, '0'); }
@@ -624,17 +613,6 @@ function isValidBackup(data) {
     });
   });
 }
-function daysSince(dateString) {
-  if (!dateString) return Infinity;
-  const date = new Date(dateString);
-  return Number.isFinite(date.getTime()) ? Math.floor((Date.now() - date.getTime()) / 86400000) : Infinity;
-}
-function showBackupReminder() {
-  const hasData = state.duties.some(duty => duty.entries.length > 0) || state.overtime.length > 0;
-  const overdue = daysSince(localStorage.getItem(BACKUP_DATE_KEY)) >= BACKUP_REMINDER_DAYS;
-  const dismissedRecently = daysSince(localStorage.getItem(BACKUP_DISMISSED_KEY)) < BACKUP_REMINDER_DAYS;
-  backupReminder.hidden = !(hasData && overdue && !dismissedRecently);
-}
 
 let waitingWorker = null;
 function showUpdate(worker) { waitingWorker = worker; updateBanner.hidden = false; }
@@ -772,11 +750,22 @@ function renderDuty() {
 }
 
 
+function mondayKey(dateKey) {
+  const date = parseLocalDate(dateKey);
+  date.setDate(date.getDate() - (date.getDay()+6)%7);
+  return localDateKey(date);
+}
+function monthOverviewRows(duties, overtime) {
+  const rows = [...duties.map(duty=>({date:localDateKey(dutyStart(duty)), duty})),
+    ...overtime.map((entry,i)=>({date:entry.date, entry, i}))].sort((a,b)=>a.date.localeCompare(b.date));
+  return rows.map((row,i)=>({...row,weekBreak:i>0 && mondayKey(row.date)!==mondayKey(rows[i-1].date)}));
+}
 function renderMonth() {
   title.textContent = 'Monat';
   subtitle.textContent = 'Monatsauswertung';
   const duties = monthDuties();
   const overtime=monthOvertime();
+  const rows=monthOverviewRows(duties,overtime);
   const totals = monthTotals(duties);
   const totalHours = totals.phoneHours + totals.houseHours;
   main.innerHTML = `
@@ -801,12 +790,14 @@ function renderMonth() {
     </section>
     ${state.settings.showPay ? `<section class="pay-month-card"><div><div class="pay-kicker">Vergütung ${fmtMonth(selectedMonth)}</div><div class="pay-subtitle">Summe aller erfassten Dienste</div></div><div class="pay-month-value">${fmtMoney(monthPay(duties))}</div><div class="small-note">${(() => { const m=monthPayDetails(duties);return `${duties.length} Rufbereitschaften · ${m.actual.toFixed(0)} tatsächliche Minuten · ${m.hours} vergütete Stunden · Einsatzvergütung ${fmtMoney(m.hoursPay)} · Pauschalen ${fmtMoney(m.allowance)} · Nacht ${fmtMoney(m.supplements.night)} · Staffel ${fmtMoney(m.tierPay)} · RB 00–06 ${fmtMoney(m.specialRB)} · Samstag ${fmtMoney(m.supplements.saturday)} · Sonntag ${fmtMoney(m.supplements.sunday)} · Feiertag ${fmtMoney(m.supplements.holiday)} · 24./31.12. ${fmtMoney(m.supplements.specialDecember)}`; })()}</div>${monthPayDetails(duties).incomplete ? `<div class="small-note">Vorläufiger Vergleichswert: ${escapeHtml(monthPayDetails(duties).incompleteReasons.join('; '))}.</div>` : ''}${grossForecastHtml(selectedMonth)}${calculationHelpCard(selectedMonth)}</section>` : ''}
     ${state.settings.showPay ? '<div class="month-actions"><button class="action-button" id="payrollComparison" type="button">Gehaltsabrechnung prüfen</button></div>' : ''}
-    <div class="card-header">Dienste</div>
-    <section class="swipe-list">${duties.length ? duties.map(duty => {
+    <div class="card-header">Einträge</div>
+    <section class="swipe-list">${rows.length ? rows.map(({date,duty,entry,i,weekBreak}) => {
+      const gap=weekBreak?' week-break':'';
+      if(entry) return `<button type="button" class="overtime-row${gap}" data-overview-date="${date}" data-overtime-index="${i}" aria-label="Überstunden, ${fmtDate(parseLocalDate(date))}, ${entry.time} Uhr"><span>${fmtDate(parseLocalDate(date))}</span><strong>${entry.time} Uhr</strong></button>`;
       const phone = sum(duty, 'Telefonisch');
       const house = sum(duty, 'Im Haus');
       const count = duty.entries.length;
-      return `<div class="swipe-item" data-kind="duty" data-duty="${duty.id}">
+      return `<div class="swipe-item${gap}" data-overview-date="${date}" data-kind="duty" data-duty="${duty.id}">
         <button class="swipe-delete-action" type="button" aria-label="Dienst löschen">Löschen</button>
         <div class="swipe-content duty-row" role="button" tabindex="0">
           <div class="row-main">
@@ -816,10 +807,7 @@ function renderMonth() {
           </div><span class="chevron">›</span>
         </div>
       </div>`;
-    }).join('') : '<div class="card empty">Keine Dienste in diesem Monat</div>'}</section>
-    ${overtime.length ? `<div class="card-header" id="overtimeHeading">Überstunden</div>
-      <section class="overtime-list" aria-labelledby="overtimeHeading">${overtime.map((entry,i)=>`<button type="button" class="overtime-row" data-overtime-index="${i}"><span>${fmtDate(parseLocalDate(entry.date))}</span><strong>${entry.time} Uhr</strong></button>`).join('')}</section>` : ''}
-    ${privacyNote()}`;
+    }).join('') : '<div class="card empty">Keine Einträge in diesem Monat</div>'}</section>`;
   main.querySelectorAll('[data-overtime-index]').forEach(button=>{button.onclick=()=>openOvertime(overtime[Number(button.dataset.overtimeIndex)]);});
   document.getElementById('prevMonth').onclick = () => { selectedMonth = new Date(selectedMonth.getFullYear(), selectedMonth.getMonth() - 1, 1); renderMonth(); };
   document.getElementById('nextMonth').onclick = () => { selectedMonth = new Date(selectedMonth.getFullYear(), selectedMonth.getMonth() + 1, 1); renderMonth(); };
@@ -1697,8 +1685,6 @@ function exportBackup() {
   const backup = { version: APP_VERSION, exportedAt: new Date().toISOString(), duties: state.duties, overtime: state.overtime, settings: state.settings };
   downloadBlob(new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' }), `Dienst-Sicherung-${localDateKey(new Date())}.json`);
   localStorage.setItem(BACKUP_DATE_KEY, new Date().toISOString());
-  localStorage.removeItem(BACKUP_DISMISSED_KEY);
-  showBackupReminder();
   modal.close();
 }
 async function importBackup(event) {
@@ -1718,7 +1704,6 @@ async function importBackup(event) {
       state.settings = restored.settings;
       saveState();
       localStorage.setItem(BACKUP_DATE_KEY, new Date().toISOString());
-      showBackupReminder();
       render();
     }
   } catch {
@@ -1846,7 +1831,6 @@ if ('serviceWorker' in navigator) {
   });
 }
 
-showBackupReminder();
 render();
 
 
@@ -2185,6 +2169,7 @@ document.addEventListener('click', e => {
     if (wrap) wrap.hidden = true;
   }
 });
+
 
 
 
