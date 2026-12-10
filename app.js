@@ -2,7 +2,7 @@
 
 const STORAGE_KEY = 'dienst-webapp-v1';
 const BACKUP_DATE_KEY = 'dienst-last-backup';
-const APP_VERSION = '7.60';
+const APP_VERSION = '7.61';
 const TARIFF_GROUPS = Object.freeze({
   I: { label: 'Ärztin/Arzt (Assistenzarzt)', stages: 6 },
   II: { label: 'Fachärztin/Facharzt', stages: 6 },
@@ -659,8 +659,9 @@ function refreshTimeSensitiveView(force = false) {
 function dutyCreationActions(duty) {
   const today=localDateKey(new Date());
   const todayDuty=state.duties.find(item=>item.date===today);
+  if(todayDuty) return duty?.id!==todayDuty.id ? `<div class="small-note">Heutiger Dienst angelegt · ${fmtTime(dutyStart(todayDuty))} Uhr</div>` : '';
   return `<div class="duty-create-actions">
-    ${!todayDuty ? '<button class="primary" id="newDuty" type="button">Heutigen Dienst anlegen</button>' : duty?.id!==todayDuty.id ? `<div class="small-note">Heutiger Dienst angelegt · ${fmtTime(dutyStart(todayDuty))} Uhr</div>` : ''}
+    <button class="primary" id="newDuty" type="button">Heutigen Dienst anlegen</button>
     <button class="secondary-button" id="newDutyOtherDate" type="button">Dienst für anderes Datum anlegen</button>
     ${state.settings.showOvertime ? '<button class="secondary-button" id="newOvertime" type="button">Überstunden eintragen</button>' : ''}
   </div>`;
@@ -668,7 +669,8 @@ function dutyCreationActions(duty) {
 function bindDutyCreationActions() {
   const todayButton=document.getElementById('newDuty');
   if(todayButton) todayButton.onclick=()=>beginTodayDuty();
-  document.getElementById('newDutyOtherDate').onclick=()=>openNewDuty();
+  const otherDateButton=document.getElementById('newDutyOtherDate');
+  if(otherDateButton) otherDateButton.onclick=()=>openNewDuty();
   const overtimeButton=document.getElementById('newOvertime');
   if(overtimeButton) overtimeButton.onclick=()=>openOvertime();
 }
@@ -1322,13 +1324,23 @@ function openNewEntry(dutyId) {
     if (photoWrap) photoWrap.hidden = false;
   }
   bindPatientIdTools();
+  const endInput = document.getElementById('entryEnd');
+  const saveButton = document.getElementById('saveEntry');
+  const endByType = {'Telefonisch':endInput.value,'Im Haus':''};
+  const updateSaveLabel = () => {
+    saveButton.textContent = type === 'Im Haus' && !endInput.value ? 'Im Haus starten' : 'Speichern';
+  };
+  endInput.addEventListener('input', updateSaveLabel);
   const updateEntryTypeUi = () => {
     const house = type === 'Im Haus';
-    document.getElementById('entryEndField').hidden = house;
-    document.getElementById('saveEntry').textContent = house ? 'Im Haus starten' : 'Speichern';
+    document.querySelector('#entryEndField span').textContent = house ? 'Endzeit (optional)' : 'Endzeit';
+    endInput.value = endByType[type];
+    updateSaveLabel();
   };
   for (const button of modalContent.querySelectorAll('[data-type]')) {
     button.onclick = () => {
+      if(type === button.dataset.type) return;
+      endByType[type] = endInput.value;
       type = button.dataset.type;
       for (const item of modalContent.querySelectorAll('[data-type]')) item.classList.toggle('selected', item === button);
       updateEntryTypeUi();
@@ -1344,7 +1356,7 @@ function openNewEntry(dutyId) {
     if (!date || !startTime || (type === 'Telefonisch' && !endTime)) { error.textContent = 'Bitte Datum und Zeiten ausfüllen.'; return; }
     if (type === 'Im Haus' && openHouseEntry(duty)) { error.textContent = 'Ein Hauseinsatz läuft bereits. Bitte diesen zuerst beenden.'; return; }
     const startDate = new Date(`${date}T${startTime}:00`);
-    const endDate = type === 'Telefonisch' ? new Date(`${date}T${endTime}:00`) : null;
+    const endDate = endTime ? new Date(`${date}T${endTime}:00`) : null;
     if (endDate && endDate <= startDate) endDate.setDate(endDate.getDate() + 1);
     if (startDate < dutyStart(duty) || startDate >= dutyEnd(duty)) { error.textContent = 'Die Startzeit muss innerhalb dieses Dienstes liegen.'; return; }
     if (endDate && endDate > dutyEnd(duty)) { error.textContent = `Die Endzeit darf nicht nach dem Dienstende um ${fmtTime(dutyEnd(duty))} Uhr liegen.`; return; }
