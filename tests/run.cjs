@@ -212,10 +212,42 @@ async function run(name,fn){try{await fn();results.push({name,status:'PASS'});}c
     assert.match(await quick.textContent('#mainContent'),/Heutiger Dienst angelegt/);
    } finally { await quickContext.close(); }
   });
+  await run(label+' Überstunden getrennt erfassen, bearbeiten und ausblenden',async()=>{
+   const ctx=await browser.newContext({viewport:{width,height:844},timezoneId:'Europe/Berlin',serviceWorkers:'block'});
+   try {
+    const p=await ctx.newPage();
+    await p.clock.setFixedTime(new Date('2026-12-10T17:42:00Z'));
+    await p.goto('http://127.0.0.1:8765');
+    assert.equal(await p.locator('#newOvertime').count(),0);
+    await p.click('#menuButton');
+    await p.click('label:has(#showOvertimeToggle)');
+    await p.getByRole('button',{name:'Schließen',exact:true}).click();
+    await p.click('#newOvertime');
+    assert.equal(await p.inputValue('#overtimeDate'),'2026-12-10');
+    assert.equal(await p.inputValue('#overtimeTime'),'18:42');
+    await p.fill('#overtimeDate','2026-12-09');
+    await p.fill('#overtimeTime','19:15');
+    await p.click('#saveOvertime');
+    assert.deepEqual(await p.evaluate(()=>state.overtime),[{date:'2026-12-09',time:'19:15'}]);
+    await p.reload();
+    await p.click('[data-view="monat"]');
+    assert.match(await p.locator('.overtime-row').textContent(),/9\. Dezember 2026.*19:15 Uhr/s);
+    assert.equal(await p.locator('[data-kind="duty"]').count(),0);
+    await p.click('.overtime-row');
+    await p.fill('#overtimeTime','19:20');
+    await p.click('#saveOvertime');
+    assert.match(await p.locator('.overtime-row').textContent(),/19:20 Uhr/);
+    await p.click('#menuButton');
+    await p.click('label:has(#showOvertimeToggle)');
+    assert.equal(await p.locator('.overtime-row').count(),0);
+    assert.deepEqual(await p.evaluate(()=>state.overtime),[{date:'2026-12-09',time:'19:20'}]);
+   } finally {await ctx.close();}
+  });
   await browser.close();
  }
  fs.writeFileSync(path.join(__dirname,'results.json'),JSON.stringify(results,null,2));console.log(JSON.stringify({passed:results.filter(r=>r.status==='PASS').length,failed:results.filter(r=>r.status==='FAIL').length}));
 })().catch(e=>{fs.writeFileSync(path.join(__dirname,'results.json'),JSON.stringify(results,null,2));console.error(e);process.exit(1);});
+
 
 
 

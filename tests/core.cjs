@@ -22,6 +22,8 @@ const end=testSource.indexOf('return checks;',start)+'return checks;'.length;
 const checks=vm.runInContext('(function(){'+testSource.slice(start,end)+'})()',context);
 const uiChecks=vm.runInContext(`(function(){
  const result=[];function check(name,condition){if(!condition)throw Error(name);result.push(name);}
+ check('Ältere Sicherungen erhalten eine leere Überstundenliste',migrateState({duties:[]}).overtime.length===0);
+ check('Sicherung prüft Gehzeiten, Datum und doppelte Tage',isValidBackup({duties:[],overtime:[{date:'2026-12-10',time:'18:42'}]})&&!isValidBackup({duties:[],overtime:[{date:'2026-02-30',time:'18:42'}]})&&!isValidBackup({duties:[],overtime:[{date:'2026-12-10',time:'25:00'}]})&&!isValidBackup({duties:[],overtime:[{date:'2026-12-10',time:'18:40'},{date:'2026-12-10',time:'18:42'}]}));
  state.settings=normalizeSettings();state.duties=[];
  beginTodayDuty(new Date('2026-12-03T08:30:00'));
  check('Schnellanlage speichert ohne Datumsdialog den heutigen Dienst mit Standardbeginn',
@@ -169,5 +171,6 @@ return checks;
 
 fs.writeFileSync(path.join(__dirname,'core-results.json'),JSON.stringify({host:'Node production-script VM, Europe/Berlin',passed:checks.length,failed:0,checks},null,2));
 console.log(checks.length+' calculation / tariff / migration checks passed');
+
 
 

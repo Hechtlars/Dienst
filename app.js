@@ -4,7 +4,7 @@ const STORAGE_KEY = 'dienst-webapp-v1';
 const BACKUP_DATE_KEY = 'dienst-last-backup';
 const BACKUP_REMINDER_DAYS = 30;
 const BACKUP_DISMISSED_KEY = 'dienst-backup-reminder-dismissed';
-const APP_VERSION = '7.58';
+const APP_VERSION = '7.59';
 const TARIFF_GROUPS = Object.freeze({
   I: { label: 'Ärztin/Arzt (Assistenzarzt)', stages: 6 },
   II: { label: 'Fachärztin/Facharzt', stages: 6 },
@@ -71,14 +71,14 @@ backupReminderDismiss.addEventListener('click', () => {
 function loadState() {
   try {
     const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY));
-    return parsed && Array.isArray(parsed.duties) ? migrateState(parsed) : { duties: [], settings: normalizeSettings() };
+    return parsed && Array.isArray(parsed.duties) ? migrateState(parsed) : { duties: [], overtime: [], settings: normalizeSettings() };
   } catch {
-    return { duties: [], settings: normalizeSettings() };
+    return { duties: [], overtime: [], settings: normalizeSettings() };
   }
 }
 function migrateState(data) {
   const settings=normalizeSettings(data.settings);
-  return {...data,settings,duties:data.duties.map(duty=>{
+  return {...data,settings,overtime:Array.isArray(data.overtime) ? data.overtime.filter(validOvertime) : [],duties:data.duties.map(duty=>{
     const day=parseLocalDate(duty.date).getDay();
     const schedule=settings.showCustomDutyTimes?settings.dutyTimes[day]:DEFAULT_DUTY_TIMES[day];
     return {...duty,schedule:duty.schedule || {...schedule}};
@@ -607,8 +607,13 @@ function downloadBlob(blob, filename) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+function validOvertime(entry) {
+  return !!entry && typeof entry.date==='string' && /^\d{4}-\d{2}-\d{2}$/.test(entry.date)
+    && localDateKey(parseLocalDate(entry.date))===entry.date && typeof entry.time==='string' && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(entry.time);
+}
 function isValidBackup(data) {
   if (!data || !Array.isArray(data.duties)) return false;
+  if (data.overtime !== undefined && (!Array.isArray(data.overtime) || !data.overtime.every(validOvertime) || new Set(data.overtime.map(entry=>entry.date)).size!==data.overtime.length)) return false;
   return data.duties.every(duty => {
     if (!duty || typeof duty.id !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(duty.date) || !Array.isArray(duty.entries)) return false;
     return duty.entries.every(entry => {
@@ -625,7 +630,7 @@ function daysSince(dateString) {
   return Number.isFinite(date.getTime()) ? Math.floor((Date.now() - date.getTime()) / 86400000) : Infinity;
 }
 function showBackupReminder() {
-  const hasData = state.duties.some(duty => duty.entries.length > 0);
+  const hasData = state.duties.some(duty => duty.entries.length > 0) || state.overtime.length > 0;
   const overdue = daysSince(localStorage.getItem(BACKUP_DATE_KEY)) >= BACKUP_REMINDER_DAYS;
   const dismissedRecently = daysSince(localStorage.getItem(BACKUP_DISMISSED_KEY)) < BACKUP_REMINDER_DAYS;
   backupReminder.hidden = !(hasData && overdue && !dismissedRecently);
@@ -679,12 +684,47 @@ function dutyCreationActions(duty) {
   return `<div class="duty-create-actions">
     ${!todayDuty ? '<button class="primary" id="newDuty" type="button">Heutigen Dienst anlegen</button>' : duty?.id!==todayDuty.id ? `<div class="small-note">Heutiger Dienst angelegt · ${fmtTime(dutyStart(todayDuty))} Uhr</div>` : ''}
     <button class="secondary-button" id="newDutyOtherDate" type="button">Dienst für anderes Datum anlegen</button>
+    ${state.settings.showOvertime ? '<button class="secondary-button" id="newOvertime" type="button">Überstunden eintragen</button>' : ''}
   </div>`;
 }
 function bindDutyCreationActions() {
   const todayButton=document.getElementById('newDuty');
   if(todayButton) todayButton.onclick=()=>beginTodayDuty();
   document.getElementById('newDutyOtherDate').onclick=()=>openNewDuty();
+  const overtimeButton=document.getElementById('newOvertime');
+  if(overtimeButton) overtimeButton.onclick=()=>openOvertime();
+}
+function openOvertime(existing=null, now=new Date()) {
+  if(!state.settings.showOvertime) return;
+  modalContent.innerHTML=`<div class="modal-body">
+    <div class="modal-title">Überstunden ${existing?'bearbeiten':'eintragen'}</div>
+    <label class="field"><span>Datum</span><input id="overtimeDate" type="date" value="${existing?.date ?? localDateKey(now)}"></label>
+    <label class="field"><span>Gegangen um</span><input id="overtimeTime" type="time" value="${existing?.time ?? fmtTime(now)}"></label>
+    <div class="error" id="overtimeError" role="status"></div>
+    <div class="modal-actions">
+      <button class="primary" id="saveOvertime" type="button">Speichern</button>
+      ${existing ? '<button class="secondary-button" id="deleteOvertime" type="button">Eintrag löschen</button>' : ''}
+      <button class="secondary-button">Abbrechen</button>
+    </div></div>`;
+  modal.showModal();
+  document.getElementById('saveOvertime').onclick=()=>{
+    const entry={date:document.getElementById('overtimeDate').value,time:document.getElementById('overtimeTime').value};
+    const error=document.getElementById('overtimeError');
+    if(!validOvertime(entry)) { error.textContent='Bitte ein gültiges Datum und eine Uhrzeit eingeben.'; return; }
+    if(state.duties.some(duty=>duty.date===entry.date) && entry.date!==existing?.date) { error.textContent='Für diesen Tag ist bereits eine Rufbereitschaft eingetragen.'; return; }
+    if(state.overtime.some(item=>item!==existing&&item.date===entry.date)) { error.textContent='Für diesen Tag gibt es bereits einen Überstundeneintrag. Du kannst ihn in der Übersicht bearbeiten.'; return; }
+    state.overtime=[...state.overtime.filter(item=>item!==existing),entry];
+    saveState();modal.close();render();
+  };
+  if(existing) document.getElementById('deleteOvertime').onclick=()=>{
+    if(!confirm('Diesen Überstundeneintrag löschen?')) return;
+    state.overtime=state.overtime.filter(item=>item!==existing);
+    saveState();modal.close();render();
+  };
+}
+function monthOvertime() {
+  const month=localDateKey(selectedMonth).slice(0,7);
+  return state.settings.showOvertime ? state.overtime.filter(entry=>entry.date.slice(0,7)===month).sort((a,b)=>b.date.localeCompare(a.date)) : [];
 }
 function renderDuty() {
   title.textContent = 'Dienst';
@@ -736,6 +776,7 @@ function renderMonth() {
   title.textContent = 'Monat';
   subtitle.textContent = 'Monatsauswertung';
   const duties = monthDuties();
+  const overtime=monthOvertime();
   const totals = monthTotals(duties);
   const totalHours = totals.phoneHours + totals.houseHours;
   main.innerHTML = `
@@ -776,7 +817,10 @@ function renderMonth() {
         </div>
       </div>`;
     }).join('') : '<div class="card empty">Keine Dienste in diesem Monat</div>'}</section>
+    ${overtime.length ? `<div class="card-header" id="overtimeHeading">Überstunden</div>
+      <section class="overtime-list" aria-labelledby="overtimeHeading">${overtime.map((entry,i)=>`<button type="button" class="overtime-row" data-overtime-index="${i}"><span>${fmtDate(parseLocalDate(entry.date))}</span><strong>${entry.time} Uhr</strong></button>`).join('')}</section>` : ''}
     ${privacyNote()}`;
+  main.querySelectorAll('[data-overtime-index]').forEach(button=>{button.onclick=()=>openOvertime(overtime[Number(button.dataset.overtimeIndex)]);});
   document.getElementById('prevMonth').onclick = () => { selectedMonth = new Date(selectedMonth.getFullYear(), selectedMonth.getMonth() - 1, 1); renderMonth(); };
   document.getElementById('nextMonth').onclick = () => { selectedMonth = new Date(selectedMonth.getFullYear(), selectedMonth.getMonth() + 1, 1); renderMonth(); };
   if (state.settings.showPay) {
@@ -1412,6 +1456,11 @@ function openMenu() {
     <div class="modal-title">Mehr</div>
     <div class="modal-section-title">Einstellungen</div>
     <label class="settings-toggle-row">
+      <span><strong>Überstunden</strong><small>Gehzeit an Tagen ohne Rufbereitschaft festhalten</small></span>
+      <input id="showOvertimeToggle" class="switch-input" type="checkbox" ${settings.showOvertime ? 'checked' : ''}>
+      <span class="switch" aria-hidden="true"></span>
+    </label>
+    <label class="settings-toggle-row">
       <span><strong>Vergütung anzeigen</strong><small>Berechnung und Beträge in Dienst- und Monatsansicht ein- oder ausblenden</small></span>
       <input id="showPayToggle" class="switch-input" type="checkbox" ${settings.showPay ? 'checked' : ''}>
       <span class="switch" aria-hidden="true"></span>
@@ -1525,6 +1574,12 @@ function openMenu() {
     showRateStatus('Manuell geänderte Tarifwerte. Bitte vor dem Speichern prüfen.');
   };
   const timelineToggle = document.getElementById('showTimelineToggle');
+  const overtimeToggle = document.getElementById('showOvertimeToggle');
+  overtimeToggle.onchange=()=>{
+    state.settings.showOvertime=overtimeToggle.checked;
+    saveState();
+    render();
+  };
   timelineToggle.onchange = () => {
     state.settings.showTimeline = timelineToggle.checked;
     saveState();
@@ -1639,7 +1694,7 @@ function openBackupInfo() {
   document.getElementById('backToBackup').onclick = openBackupMenu;
 }
 function exportBackup() {
-  const backup = { version: APP_VERSION, exportedAt: new Date().toISOString(), duties: state.duties, settings: state.settings };
+  const backup = { version: APP_VERSION, exportedAt: new Date().toISOString(), duties: state.duties, overtime: state.overtime, settings: state.settings };
   downloadBlob(new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' }), `Dienst-Sicherung-${localDateKey(new Date())}.json`);
   localStorage.setItem(BACKUP_DATE_KEY, new Date().toISOString());
   localStorage.removeItem(BACKUP_DISMISSED_KEY);
@@ -1656,9 +1711,10 @@ async function importBackup(event) {
     if (!isValidBackup(data)) throw new Error('invalid');
     const dutyCount = data.duties.length;
     const entryCount = data.duties.reduce((count, duty) => count + duty.entries.length, 0);
-    if (confirm(`Die Sicherung enthält ${dutyCount} Dienste und ${entryCount} Einsätze. Vorhandene lokale Daten wirklich ersetzen?`)) {
+    if (confirm(`Die Sicherung enthält ${dutyCount} Dienste, ${entryCount} Einsätze und ${data.overtime?.length ?? 0} Überstundeneinträge. Vorhandene lokale Daten wirklich ersetzen?`)) {
       const restored=migrateState({...data,settings:parsed.settings || state.settings});
       state.duties = restored.duties;
+      state.overtime = restored.overtime;
       state.settings = restored.settings;
       saveState();
       localStorage.setItem(BACKUP_DATE_KEY, new Date().toISOString());
@@ -2129,6 +2185,7 @@ document.addEventListener('click', e => {
     if (wrap) wrap.hidden = true;
   }
 });
+
 
 
 
