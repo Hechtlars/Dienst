@@ -2,7 +2,7 @@
 
 const STORAGE_KEY = 'dienst-webapp-v1';
 const BACKUP_DATE_KEY = 'dienst-last-backup';
-const APP_VERSION = '7.67';
+const APP_VERSION = '7.68';
 const TARIFF_GROUPS = Object.freeze({
   I: { label: 'Ärztin/Arzt (Assistenzarzt)', stages: 6 },
   II: { label: 'Fachärztin/Facharzt', stages: 6 },
@@ -661,8 +661,8 @@ function dutyCreationActions(duty) {
   const todayDuty=state.duties.find(item=>item.date===today);
   if(todayDuty) return duty?.id!==todayDuty.id ? `<div class="small-note">Heutiger Dienst angelegt · ${fmtTime(dutyStart(todayDuty))} Uhr</div>` : '';
   return `<div class="duty-create-actions">
-    <button class="primary" id="newDuty" type="button">Heutigen Dienst anlegen</button>
-    <button class="secondary-button" id="newDutyOtherDate" type="button">Dienst für anderes Datum anlegen</button>
+    <button class="primary" id="newDuty" type="button">Heutiger Dienst</button>
+    <button class="secondary-button" id="newDutyOtherDate" type="button">Dienst an anderem Datum</button>
     ${state.settings.showOvertime ? '<button class="secondary-button" id="newOvertime" type="button">Überstunden eintragen</button>' : ''}
   </div>`;
 }
