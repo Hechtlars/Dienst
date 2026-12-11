@@ -2,7 +2,7 @@
 
 const STORAGE_KEY = 'dienst-webapp-v1';
 const BACKUP_DATE_KEY = 'dienst-last-backup';
-const APP_VERSION = '7.66';
+const APP_VERSION = '7.67';
 const TARIFF_GROUPS = Object.freeze({
   I: { label: 'Ärztin/Arzt (Assistenzarzt)', stages: 6 },
   II: { label: 'Fachärztin/Facharzt', stages: 6 },
@@ -1477,7 +1477,8 @@ function openMenu() {
       </details>
       <button type="button" class="primary settings-save" id="savePaySettings">Einstellungen speichern</button>
     </div>
-    <button type="button" class="advanced-options-button" id="advancedOptionsButton" aria-expanded="false">
+    <button type="button" class="secondary-button" id="openBackup">Datensicherung</button>
+    <button type="button" class="advanced-options-button" id="advancedOptionsButton" aria-expanded="false" ${currentView === 'monat' ? '' : 'style="display:none"'}>
       <span>Erweiterte Optionen</span><span class="advanced-options-chevron">›</span>
     </button>
     <div id="advancedOptions" class="advanced-options" hidden>
@@ -1488,7 +1489,6 @@ function openMenu() {
         <button type="button" class="secondary-button" id="printReport">PDF-Bericht</button>
       </div>
     </details>` : ''}
-    <button type="button" class="secondary-button" id="openBackup">Datensicherung</button>
     </div>
     <div class="app-version-label">Dienst · Version ${APP_VERSION}</div>
     <button class="secondary-button">Schließen</button>

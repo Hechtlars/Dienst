@@ -171,7 +171,7 @@ async function run(name,fn){try{await fn();results.push({name,status:'PASS'});}c
    assert.equal(await page.locator('#modalContent .modal-title').textContent(),'Zusatzfunktionen');
    assert.equal(await page.locator('label:has(#showTimelineToggle)').isVisible(),true);
    assert.equal(await page.locator('#advancedOptions .settings-toggle-row, #modalContent .privacy-note').count(),0);
-   assert.equal(await page.locator('#openBackup').isHidden(),true);
+   assert.equal(await page.locator('#openBackup').isVisible(),true);
    assert.equal(await page.locator('#monthExportOptions').isHidden(),true);
    await page.click('#advancedOptionsButton');
    await page.click('#monthExportOptions summary');
