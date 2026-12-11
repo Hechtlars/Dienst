@@ -2,7 +2,7 @@
 
 const STORAGE_KEY = 'dienst-webapp-v1';
 const BACKUP_DATE_KEY = 'dienst-last-backup';
-const APP_VERSION = '7.65';
+const APP_VERSION = '7.66';
 const TARIFF_GROUPS = Object.freeze({
   I: { label: 'Ärztin/Arzt (Assistenzarzt)', stages: 6 },
   II: { label: 'Fachärztin/Facharzt', stages: 6 },
@@ -707,8 +707,7 @@ function monthOvertime() {
   return state.settings.showOvertime ? state.overtime.filter(entry=>entry.date.slice(0,7)===month).sort((a,b)=>b.date.localeCompare(a.date)) : [];
 }
 function renderDuty() {
-  title.textContent = 'Dienst';
-  title.hidden = false;
+  title.hidden = true;
   subtitle.hidden = true;
   const {duty,planned}=homeDuty();
   lastDutySignature = dutyViewSignature();

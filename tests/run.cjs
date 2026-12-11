@@ -222,11 +222,13 @@ async function run(name,fn){try{await fn();results.push({name,status:'PASS'});}c
     assert.equal(await quick.locator('#modal').evaluate(d=>d.open),false);
     assert.equal(await quick.evaluate(()=>state.duties.map(d=>d.date).join(',')),'2026-12-03');
     assert.match(await quick.textContent('#mainContent'),/Heutige Rufbereitschaft geplant/);
+    assert.equal(await quick.locator('#pageTitle').isHidden(),true);
     assert.equal(await quick.locator('#pageSubtitle').isHidden(),true);
     assert.equal(await quick.locator('.hero-time').count(),0);
     await quick.clock.setFixedTime(new Date('2026-12-03T17:28:00+01:00'));
     await quick.reload();
     assert.match(await quick.textContent('#mainContent'),/Aktuelle Rufbereitschaft/);
+    assert.equal(await quick.locator('#pageTitle').isHidden(),true);
     assert.equal(await quick.locator('.hero-time').count(),0);
     await quick.click('[data-view="monat"]');
     assert.equal(await quick.locator('#pageSubtitle').isHidden(),true);
