@@ -1,4 +1,4 @@
-const CACHE = 'dienst-pwa-v7-68';
+const CACHE = 'dienst-pwa-v7-69';
 const ASSETS = [
   './',
   './index.html',

@@ -217,6 +217,7 @@ async function run(name,fn){try{await fn();results.push({name,status:'PASS'});}c
     await quick.clock.setFixedTime(new Date('2026-12-03T07:30:00Z'));
     await quick.goto('http://127.0.0.1:8765');
     assert.equal(await quick.locator('#newDuty').textContent(),'Heutiger Dienst');
+    assert.deepEqual(await quick.evaluate(()=>[document.documentElement,document.body,document.querySelector('dialog')].map(el=>getComputedStyle(el).touchAction)),['manipulation','manipulation','manipulation']);
     assert.equal(await quick.locator('#newDutyOtherDate').textContent(),'Dienst an anderem Datum');
     assert.equal(await quick.locator('#newOvertime').count(),0);
     await quick.evaluate(()=>{state.settings.showOvertime=true;saveState();render();});
