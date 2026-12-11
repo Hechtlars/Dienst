@@ -86,7 +86,7 @@ input, select { width: 100%; min-height: 49px; border: 1px solid var(--line); bo
 .segment button.selected { background: #fff; box-shadow: 0 2px 7px rgba(0,0,0,.12); }
 .month-controls { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 4px 0 8px; }
 .month-controls button { width: 46px; border: 0; border-radius: 14px; background: #fff; color: var(--accent); font-size: 27px; padding: 4px; box-shadow: var(--shadow); }
-.month-title { font-weight: 800; font-size: 20px; text-transform: capitalize; }
+.month-title { margin: 0; font-weight: 800; font-size: 20px; text-transform: capitalize; }
 .month-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 9px 0 13px; }
 .action-button { border: 1px solid var(--line); border-radius: 14px; background: #fff; color: var(--accent); font-weight: 700; padding: 11px 8px; box-shadow: var(--shadow); }
 .chevron { color: #b8bec7; font-size: 23px; }

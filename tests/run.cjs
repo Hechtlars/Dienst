@@ -229,7 +229,12 @@ async function run(name,fn){try{await fn();results.push({name,status:'PASS'});}c
     assert.match(await quick.textContent('#mainContent'),/Aktuelle Rufbereitschaft/);
     assert.equal(await quick.locator('.hero-time').count(),0);
     await quick.click('[data-view="monat"]');
-    assert.equal(await quick.locator('#pageSubtitle').isVisible(),true);
+    assert.equal(await quick.locator('#pageSubtitle').isHidden(),true);
+    assert.equal(await quick.locator('#pageTitle').isHidden(),true);
+    assert.equal(await quick.getByRole('heading',{name:'Dezember 2026',exact:true}).count(),1);
+    await quick.click('#prevMonth');
+    assert.equal(await quick.getByRole('heading',{name:'November 2026',exact:true}).count(),1);
+    await quick.click('#nextMonth');
     await quick.click('[data-view="dienst"]');
     assert.equal(await quick.locator('#pageSubtitle').isHidden(),true);
     await quick.reload();

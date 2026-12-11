@@ -2,7 +2,7 @@
 
 const STORAGE_KEY = 'dienst-webapp-v1';
 const BACKUP_DATE_KEY = 'dienst-last-backup';
-const APP_VERSION = '7.64';
+const APP_VERSION = '7.65';
 const TARIFF_GROUPS = Object.freeze({
   I: { label: 'Ärztin/Arzt (Assistenzarzt)', stages: 6 },
   II: { label: 'Fachärztin/Facharzt', stages: 6 },
@@ -708,6 +708,7 @@ function monthOvertime() {
 }
 function renderDuty() {
   title.textContent = 'Dienst';
+  title.hidden = false;
   subtitle.hidden = true;
   const {duty,planned}=homeDuty();
   lastDutySignature = dutyViewSignature();
@@ -762,9 +763,8 @@ function monthOverviewRows(duties, overtime) {
   return rows.map((row,i)=>({...row,weekBreak:i>0 && mondayKey(row.date)!==mondayKey(rows[i-1].date)}));
 }
 function renderMonth() {
-  title.textContent = 'Monat';
-  subtitle.textContent = 'Monatsauswertung';
-  subtitle.hidden = false;
+  title.hidden = true;
+  subtitle.hidden = true;
   const duties = monthDuties();
   const overtime=monthOvertime();
   const rows=monthOverviewRows(duties,overtime);
@@ -773,7 +773,7 @@ function renderMonth() {
   main.innerHTML = `
     <div class="month-controls">
       <button id="prevMonth" type="button" aria-label="Vorheriger Monat">‹</button>
-      <div class="month-title">${fmtMonth(selectedMonth)}</div>
+      <h1 class="month-title">${fmtMonth(selectedMonth)}</h1>
       <button id="nextMonth" type="button" aria-label="Nächster Monat">›</button>
     </div>
     <section class="month-summary">
@@ -825,6 +825,7 @@ function renderDutyDetail(id) {
   const duty = state.duties.find(item => item.id === id);
   if (!duty) { selectedDutyId = null; renderMonth(); return; }
   title.textContent = fmtShortDate(dutyStart(duty));
+  title.hidden = false;
   subtitle.textContent = 'Dienstübersicht';
   subtitle.hidden = false;
   const entries = [...duty.entries].sort((a, b) => new Date(a.start) - new Date(b.start));
