@@ -168,6 +168,12 @@ async function run(name,fn){try{await fn();results.push({name,status:'PASS'});}c
    assert.equal(await page.locator('#mainContent #exportCsv, #mainContent #printReport').count(),0);
    await page.click('#menuButton');
    assert.equal(await page.locator('#exportCsv').isVisible(),false);
+   assert.equal(await page.locator('#modalContent .modal-title').textContent(),'Zusatzfunktionen');
+   assert.equal(await page.locator('label:has(#showTimelineToggle)').isVisible(),true);
+   assert.equal(await page.locator('#advancedOptions .settings-toggle-row, #modalContent .privacy-note').count(),0);
+   assert.equal(await page.locator('#openBackup').isHidden(),true);
+   assert.equal(await page.locator('#monthExportOptions').isHidden(),true);
+   await page.click('#advancedOptionsButton');
    await page.click('#monthExportOptions summary');
    let [download]=await Promise.all([page.waitForEvent('download'),page.click('#exportCsv')]);const csv=await fs.promises.readFile(await download.path(),'utf8');assert.match(csv,/Einsatzvergütung EUR/);assert.match(csv,/Bearbeitet/);
    const [popup]=await Promise.all([page.waitForEvent('popup'),page.click('#printReport')]);await popup.waitForLoadState();assert.match(await popup.textContent('body'),/Besonderer RB-Zuschlag/);assert.match(await popup.textContent('body'),/Bearbeitet/);await popup.close();

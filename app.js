@@ -2,7 +2,7 @@
 
 const STORAGE_KEY = 'dienst-webapp-v1';
 const BACKUP_DATE_KEY = 'dienst-last-backup';
-const APP_VERSION = '7.63';
+const APP_VERSION = '7.64';
 const TARIFF_GROUPS = Object.freeze({
   I: { label: 'Ärztin/Arzt (Assistenzarzt)', stages: 6 },
   II: { label: 'Fachärztin/Facharzt', stages: 6 },
@@ -1429,8 +1429,7 @@ function openMenu() {
   const activeRate = ratesForDuty({date:today});
   const profile = activeRate.missing ? settings : {...settings,...activeRate};
   modalContent.innerHTML = `<div class="modal-body">
-    <div class="modal-title">Mehr</div>
-    <div class="modal-section-title">Einstellungen</div>
+    <div class="modal-title">Zusatzfunktionen</div>
     <label class="settings-toggle-row">
       <span><strong>Überstunden</strong><small>Gehzeit an Tagen ohne Rufbereitschaft festhalten</small></span>
       <input id="showOvertimeToggle" class="switch-input" type="checkbox" ${settings.showOvertime ? 'checked' : ''}>
@@ -1446,16 +1445,11 @@ function openMenu() {
       <input id="showCustomDutyTimesToggle" class="switch-input" type="checkbox" ${settings.showCustomDutyTimes ? 'checked' : ''}>
       <span class="switch" aria-hidden="true"></span>
     </label>
-    <button type="button" class="advanced-options-button" id="advancedOptionsButton" aria-expanded="false">
-      <span>Erweiterte Optionen</span><span class="advanced-options-chevron">›</span>
-    </button>
-    <div id="advancedOptions" class="advanced-options" hidden>
-      <label class="settings-toggle-row">
-        <span><strong>Zeitstrahl anzeigen</strong><small>Optionale Fortschrittsanzeige des aktuellen Dienstes</small></span>
-        <input id="showTimelineToggle" class="switch-input" type="checkbox" ${settings.showTimeline ? 'checked' : ''}>
-        <span class="switch" aria-hidden="true"></span>
-      </label>
-    </div>
+    <label class="settings-toggle-row">
+      <span><strong>Zeitstrahl anzeigen</strong><small>Optionale Fortschrittsanzeige des aktuellen Dienstes</small></span>
+      <input id="showTimelineToggle" class="switch-input" type="checkbox" ${settings.showTimeline ? 'checked' : ''}>
+      <span class="switch" aria-hidden="true"></span>
+    </label>
     <div id="dutyTimeSettings" class="duty-time-settings" ${settings.showCustomDutyTimes ? '' : 'hidden'}>
       <div class="small-note">Die Endzeit gilt jeweils für den Folgetag. Änderungen werden für neue Dienste vorgeschlagen; gespeicherte Dienstgrenzen bleiben erhalten.</div>
       ${[1,2,3,4,5,6,0].map(day => `<div class="weekday-time-row"><strong>${WEEKDAY_NAMES[day]}</strong><label><span>Start</span><input id="dutyStart-${day}" type="time" value="${settings.dutyTimes[day].start}"></label><label><span>Ende</span><input id="dutyEnd-${day}" type="time" value="${settings.dutyTimes[day].end}"></label></div>`).join('')}
@@ -1483,7 +1477,10 @@ function openMenu() {
       </details>
       <button type="button" class="primary settings-save" id="savePaySettings">Einstellungen speichern</button>
     </div>
-    <div class="modal-section-title">Lokale Daten</div>
+    <button type="button" class="advanced-options-button" id="advancedOptionsButton" aria-expanded="false">
+      <span>Erweiterte Optionen</span><span class="advanced-options-chevron">›</span>
+    </button>
+    <div id="advancedOptions" class="advanced-options" hidden>
     ${currentView === 'monat' ? `<details class="tariff-details" id="monthExportOptions">
       <summary>Monat exportieren · ${fmtMonth(selectedMonth)}</summary>
       <div class="modal-actions">
@@ -1492,8 +1489,7 @@ function openMenu() {
       </div>
     </details>` : ''}
     <button type="button" class="secondary-button" id="openBackup">Datensicherung</button>
-    <div class="modal-section-title">Hinweis</div>
-    <div class="privacy-note"><span aria-hidden="true">🔒</span><span>Auch die Lohnangaben werden ausschließlich lokal auf diesem Gerät gespeichert und nicht an GitHub oder einen Server übertragen.</span></div>
+    </div>
     <div class="app-version-label">Dienst · Version ${APP_VERSION}</div>
     <button class="secondary-button">Schließen</button>
   </div>`;
